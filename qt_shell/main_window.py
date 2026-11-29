@@ -413,7 +413,7 @@ class MenuSearch(OperatorSearch):
 
     def __init__(self, parent, menu_id):
         self._menu = LazyMenu(menu_id)          # kept alive: the found actions belong to it
-        self._entries = []
+        self._found = []          # own list – OperatorSearch.__init__ sets self._entries = None
         self._collect(self._menu, "", set())
         super().__init__(parent)
         self.edit.setPlaceholderText("Search…")
@@ -431,15 +431,15 @@ class MenuSearch(OperatorSearch):
             if sub is not None:
                 self._collect(sub, f"{path}{text} ▸ ", seen)
             elif text and act.isEnabled() and not text.startswith("Search"):
-                self._entries.append((path + text, act))
+                self._found.append((path + text, act))
 
     def items(self):
-        return [(label, i) for i, (label, _a) in enumerate(self._entries)]
+        return [(label, i) for i, (label, _a) in enumerate(self._found)]
 
     def _filter(self, text):
         words = text.lower().split()
         self.list.clear()
-        for label, act in self._entries:
+        for label, act in self._found:
             if all(w in label.lower() for w in words):
                 it = QtWidgets.QListWidgetItem(act.icon(), label)
                 it.setData(QtCore.Qt.UserRole, act)
