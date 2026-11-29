@@ -45,6 +45,12 @@ TOOLS = [
     ("ROTATE", "⟳", "Rotate – drag a ring (X / Y / Z) or the outer ring (view axis)", "R"),
     ("SCALE", "⤡", "Scale – drag a handle (X / Y / Z) or the outer ring (uniform)", "S"),
     ("TRANSFORM", "❖", "Transform – arrows move, rings rotate, boxes scale", "T"),
+    ("EXTRUDE", "⇪", "Extrude Region – drag (anywhere) to extrude the selection along its normal; "
+                    "a click selects", "E"),
+    ("INSET", "▣", "Inset Faces – drag to inset the selected faces; a click selects", "I"),
+    ("BEVEL", "◩", "Bevel – drag to bevel the selected edges; a click selects", "B"),
+    ("LOOP_CUT", "⧉", "Loop Cut – hover an edge to see the new loop, click to cut it, drag to slide", "C"),
+    ("KNIFE", "✂", "Knife – click points on the mesh, Enter cuts", "K"),
     ("ANNOTATE", "✎", "Annotate – draw notes over the scene", "D"),
     ("BLUE_PENCIL", "✐", "Blue Pencil – 2D drawings over the camera / view, keyed on frames (thumbnails, "
                         "blocking, arcs, review notes)", "P"),
@@ -52,14 +58,31 @@ TOOLS = [
     ("ADD", "＋", "Add – drag the base, then the height of a new object", "A"),
 ]
 # a gap in the toolbar before these tools (groups like Blender's toolbar)
-GROUP_START = ("ANNOTATE", "ADD")
+GROUP_START = ("EXTRUDE", "ANNOTATE", "ADD")
 OBJECT_ONLY = ("ADD",)          # tools shown only in Object Mode
+EDIT_MESH_ONLY = ("EXTRUDE", "INSET", "BEVEL", "LOOP_CUT", "KNIFE")    # Edit Mesh tools (meshtools.py)
+
+
+def tool_shown(tool, mode=None):
+    """Is the tool offered in this mode (toolbar button, Shift+Space menu)?"""
+    if mode is None:
+        try:
+            mode = bpy.context.mode
+        except Exception:
+            mode = ""
+    if tool in OBJECT_ONLY and mode != "OBJECT":
+        return False
+    if tool in EDIT_MESH_ONLY and mode != "EDIT_MESH":
+        return False
+    return True
 _KIND = {"MOVE": "G", "ROTATE": "R", "SCALE": "S", "TRANSFORM": "T"}
 _BUILTIN = {"SELECT": "select_box", "CURSOR": "cursor", "MOVE": "move", "ROTATE": "rotate", "SCALE": "scale",
-            "TRANSFORM": "transform", "MEASURE": "measure"}
+            "TRANSFORM": "transform", "MEASURE": "measure", "EXTRUDE": "extrude_region", "INSET": "inset_faces",
+            "BEVEL": "bevel"}
 TOOL_NAMES = {"SELECT": "Select", "CURSOR": "Cursor", "MOVE": "Move", "ROTATE": "Rotate", "SCALE": "Scale",
               "TRANSFORM": "Transform", "ANNOTATE": "Annotate", "BLUE_PENCIL": "Blue Pencil", "MEASURE": "Measure",
-              "ADD": "Add"}
+              "ADD": "Add", "EXTRUDE": "Extrude Region", "INSET": "Inset Faces", "BEVEL": "Bevel",
+              "LOOP_CUT": "Loop Cut", "KNIFE": "Knife"}
 
 # variants: tool → [(variant, name, icon, Blender tool id, tooltip)]
 VARIANTS = {
@@ -104,6 +127,21 @@ VARIANTS = {
         ("TRANSFORM", "Transform", "bp_transform", "qtshell:TRANSFORM",
          "Blue Pencil: select a region, then drag to move (Shift: rotate, middle mouse: scale); Enter applies"),
     ],
+    # Edit Mesh tools (meshtools.py)
+    "LOOP_CUT": [
+        ("LOOP_CUT", "Loop Cut", "tool_loop_cut", "loop_cut",
+         "Hover an edge to see the new loop, click to cut its ring, drag to slide it (Ctrl + mouse wheel: "
+         "number of cuts)"),
+        ("OFFSET", "Offset Edge Loop Cut", "tool_offset_edge", "offset_edge_loops_slide",
+         "Click an edge: its loop gets two parallel loops – drag to slide them apart"),
+    ],
+    "KNIFE": [
+        ("KNIFE", "Knife", "tool_knife", "knife",
+         "Click points on the mesh; Enter, Space or a double click cuts (Z: cut through, Backspace: remove the "
+         "last point, Esc: cancel)"),
+        ("BISECT", "Bisect", "tool_bisect", "bisect",
+         "Drag a line over the selected geometry – it is cut along the line"),
+    ],
     "ADD": [
         ("CUBE", "Add Cube", "tool_add_cube", "primitive_cube_add",
          "Drag the base, release, move the mouse for the height, click to create"),
@@ -117,7 +155,8 @@ VARIANTS = {
          "Drag the base, release, move the mouse for the height, click to create"),
     ],
 }
-_DEFAULT_VARIANT = {"SELECT": "BOX", "SCALE": "SCALE", "ANNOTATE": "FREEHAND", "BLUE_PENCIL": "PENCIL", "ADD": "CUBE"}
+_DEFAULT_VARIANT = {"SELECT": "BOX", "SCALE": "SCALE", "ANNOTATE": "FREEHAND", "BLUE_PENCIL": "PENCIL", "ADD": "CUBE",
+                    "LOOP_CUT": "LOOP_CUT", "KNIFE": "KNIFE"}
 # keymap actions of the tools (their keys are shown in tooltips; pressing again cycles the variants)
 TOOL_ACTIONS = {"SELECT": "view3d.tool_select", "CURSOR": "view3d.tool_cursor", "MOVE": "view3d.tool_move",
                 "ROTATE": "view3d.tool_rotate", "SCALE": "view3d.tool_scale", "ANNOTATE": "view3d.tool_annotate",
@@ -612,12 +651,12 @@ class Toolbar(QtWidgets.QFrame):
     def sync(self):
         try:
             self._update_buttons()
-            obj = bpy.context.mode == "OBJECT"
+            mode = bpy.context.mode
             for tool, b in self.buttons.items():
                 b.setChecked(tool == self.state.tool)
-                b.setVisible(obj or tool not in OBJECT_ONLY)
+                b.setVisible(tool_shown(tool, mode))
             for tool, gap in self.gaps.items():
-                gap.setVisible(obj or tool not in OBJECT_ONLY)
+                gap.setVisible(tool_shown(tool, mode))
             if self.grip.horizontal != self.state.toolbar_horizontal:
                 self._set_orientation(self.state.toolbar_horizontal)
             self.setVisible(self.state.toolbar_visible)
@@ -747,9 +786,9 @@ class ToolMenu(QtWidgets.QMenu):
         title = self.addAction("Tools")
         title.setEnabled(False)
         self.addSeparator()
-        obj = bpy.context.mode == "OBJECT"
+        mode = bpy.context.mode
         for tool, glyph, _tip, key in TOOLS:
-            if tool in OBJECT_ONLY and not obj:
+            if not tool_shown(tool, mode):
                 continue
             if tool in GROUP_START:
                 self.addSeparator()

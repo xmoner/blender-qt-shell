@@ -1370,6 +1370,9 @@ class MainWindow(QtWidgets.QMainWindow):
             return True
         if idname in valuemodal.UNSUPPORTED or valuemodal.spec_for(idname, props) is not None:
             return True
+        from . import meshtools
+        if idname in meshtools.OPS:
+            return True
         if self._macro_parts(idname) is not None:
             return True
         return idname.endswith("_move") and bridge.op_exists(idname[:-5])
@@ -1418,6 +1421,9 @@ class MainWindow(QtWidgets.QMainWindow):
         from . import sculptview, valuemodal
         if sculptview.covers() and self._interactive_op(idname, props) and sculptview.invoke(idname, props):
             return True                            # Blender's viewport shown: Blender's own modal operator there
+        from . import meshtools                    # Loop Cut, Knife, Bisect, loop / ring / path picking …
+        if idname in meshtools.OPS and meshtools.handle_op(vp, idname, props):
+            return True
         if idname in ("transform.translate", "transform.rotate", "transform.resize"):
             vp.start_modal({"transform.translate": "G", "transform.rotate": "R", "transform.resize": "S"}[idname])
             return True

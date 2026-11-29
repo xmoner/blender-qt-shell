@@ -24,6 +24,7 @@ KEYMAPS = {
     "EDIT_SURFACE": ("Curve",),
     "EDIT_LATTICE": ("Lattice",),
     "SCULPT": ("Sculpt",),
+    "EDIT_MESH": ("Mesh",),          # Ctrl+R loop cut, K knife, tool keys (Industry: Alt+C, K, I, Ctrl+B …)
 }
 
 # operators whose invoke() is a menu of this enum property (WM_menu_invoke / own popup)
@@ -50,6 +51,11 @@ TOOL_MAP = {
     "builtin.transform": ("TRANSFORM", None), "builtin.annotate": ("ANNOTATE", "FREEHAND"),
     "builtin.annotate_line": ("ANNOTATE", "LINE"), "builtin.annotate_polygon": ("ANNOTATE", "POLYGON"),
     "builtin.annotate_eraser": ("ANNOTATE", "ERASER"), "builtin.measure": ("MEASURE", None),
+    # Edit Mesh tools (meshtools.py)
+    "builtin.extrude_region": ("EXTRUDE", None), "builtin.inset_faces": ("INSET", None),
+    "builtin.bevel": ("BEVEL", None), "builtin.loop_cut": ("LOOP_CUT", "LOOP_CUT"),
+    "builtin.offset_edge_loop_cut": ("LOOP_CUT", "OFFSET"), "builtin.knife": ("KNIFE", "KNIFE"),
+    "builtin.bisect": ("KNIFE", "BISECT"),
 }
 # Blender tools Qt Shell has no tool for – their key runs the tool's action once (like Blender's
 # operator key for it): (operator, props) or "extrude"

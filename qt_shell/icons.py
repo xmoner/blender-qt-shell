@@ -151,6 +151,28 @@ _ICONS = {
                           'M4.5 9.6 L2 11.7 M4.5 9.6 L7 14.5 L9.5 9.6 L12 11.7 M9.5 9.6 L12 6.3"/>'
                           '<path fill="none" stroke="{a}" stroke-width="1.4" stroke-linecap="round" '
                           'd="M13 0.8 V5.2 M10.8 3 H15.2"/>',
+    # Edit Mesh tools (meshtools.py): the face in the text colour, what the tool makes in the accent colour
+    "tool_extrude": '<path fill="{c}" fill-opacity=".35" stroke="{c}" stroke-width="1.1" stroke-linejoin="round" '
+                    'd="M1.5 12.5 L8 15 L14.5 12.5 L8 10 Z"/><path fill="none" stroke="{a}" stroke-width="1.5" '
+                    'stroke-linecap="round" d="M8 11.5 V4.5"/><path fill="{a}" d="M8 1 L11 5 H5 Z"/>',
+    "tool_inset": '<rect x="1.5" y="1.5" width="13" height="13" fill="none" stroke="{c}" stroke-width="1.2"/>'
+                  '<rect x="5" y="5" width="6" height="6" fill="{a}" fill-opacity=".75" stroke="{a}" '
+                  'stroke-width="1.2"/><path fill="none" stroke="{c}" stroke-width="0.9" '
+                  'd="M1.5 1.5 L5 5 M14.5 1.5 L11 5 M1.5 14.5 L5 11 M14.5 14.5 L11 11"/>',
+    "tool_bevel": '<path fill="none" stroke="{c}" stroke-width="1.2" stroke-linejoin="round" '
+                  'd="M1.5 14.5 V1.5 H9 M14.5 7 V14.5 H1.5"/><path fill="none" stroke="{a}" stroke-width="1.8" '
+                  'stroke-linecap="round" d="M9 1.5 L14.5 7"/>',
+    "tool_loop_cut": '<rect x="1.5" y="3" width="13" height="10" fill="none" stroke="{c}" stroke-width="1.2"/>'
+                     '<path fill="none" stroke="{a}" stroke-width="1.8" stroke-linecap="round" d="M8 1 V15"/>',
+    "tool_offset_edge": '<rect x="1.5" y="3" width="13" height="10" fill="none" stroke="{c}" stroke-width="1.2"/>'
+                        '<path fill="none" stroke="{c}" stroke-width="1" stroke-dasharray="1.5 1.2" d="M8 3 V13"/>'
+                        '<path fill="none" stroke="{a}" stroke-width="1.6" stroke-linecap="round" '
+                        'd="M5.2 1 V15 M10.8 1 V15"/>',
+    "tool_knife": '<path fill="{c}" d="M2 14 L9.5 6.5 L11.5 8.5 L4.5 15 Z"/><path fill="none" stroke="{c}" '
+                  'stroke-width="1.6" stroke-linecap="round" d="M10.5 5.5 L14 2"/><path fill="none" stroke="{a}" '
+                  'stroke-width="1.3" stroke-dasharray="2 1.4" d="M1 9 L7 3"/>',
+    "tool_bisect": '<rect x="3" y="3" width="10" height="10" fill="none" stroke="{c}" stroke-width="1.2"/>'
+                   '<path fill="none" stroke="{a}" stroke-width="1.6" stroke-linecap="round" d="M1 13.5 L15 2.5"/>',
     # sample: an eyedropper
     "tool_sample": '<path fill="none" stroke="{c}" stroke-width="1.2" stroke-linejoin="round" '
                    'd="M9 4.5 L11.5 7 L5 13.5 L2.5 14 L3 11.5 Z"/><path fill="{c}" d="M9.5 3.5 L11.8 1.2 '

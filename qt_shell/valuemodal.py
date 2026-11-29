@@ -32,6 +32,7 @@ SPECS = {
     "transform.edge_slide": ("value", None, "factor", 0.0, -1.0, 1.0),
     "transform.vert_slide": (("factor", "value"), None, "factor", 0.0, -1.0, 1.0),
     "transform.skin_resize": ("value", None, "scale3", 1.0, 0.0, None),
+    "transform.rotate_normal": ("value", None, "angle", 0.0, None, None),
     "mesh.bevel": ("offset", None, "dist", 0.0, 0.0, None),
     "mesh.inset": ("thickness", None, "dist", 0.0, 0.0, None),
     "pose.push": ("factor", None, "factor", 0.0, 0.0, 1.0),
@@ -60,10 +61,11 @@ TRANSFORM_MODES = {
     "SKIN_RESIZE": ("scale3", 1.0, 0.0, None),
 }
 # operators that only work interactively in Blender and have no Qt version yet
+# (Knife and Loop Cut and Slide are Qt Shell's own in Edit Mesh mode – meshtools.py – and only get here
+# outside of it)
 UNSUPPORTED = {
-    "mesh.knife_tool": "Knife needs Blender's interactive tool – not available in Qt Shell yet.",
-    "mesh.loopcut_slide": "Loop Cut and Slide needs Blender's interactive tool – not available in Qt Shell yet.",
-    "mesh.loopcut": "Loop Cut needs Blender's interactive tool – not available in Qt Shell yet.",
+    "mesh.knife_tool": "Knife works in Edit Mode of a mesh.",
+    "mesh.loopcut_slide": "Loop Cut and Slide works in Edit Mode of a mesh.",
 }
 
 
@@ -106,6 +108,7 @@ class ValueModal:
         except Exception:
             self.px = 0.01
         self.applied = None            # value of the last finished run
+        self.release_confirm = False   # a tool drag: releasing the mouse button confirms
         self.busy = False
         self.pending = False
         self.active = False
@@ -130,6 +133,8 @@ class ValueModal:
         bridge.undo_push(f"Before {self.label}")
         res = self._run(self.value)
         if "FINISHED" not in res:
+            self.vp.status.emit(f"{self.label}: nothing to do with this selection"
+                                + (" (it needs Blender's own 3D view)" if "PASS_THROUGH" in res else "") + ".")
             return False
         self.applied = self.value
         self.active = True

@@ -14,7 +14,7 @@ import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from . import annotate, blkeys, bluepencil, bridge, editmesh, editother, gizmo, keying, keymap, playcache, posetransform, sculpt, selshape, theme, wirepick
+from . import annotate, blkeys, bluepencil, bridge, editmesh, editother, gizmo, keying, keymap, meshtools, playcache, posetransform, sculpt, selshape, theme, wirepick
 from . import icons
 
 DEG = math.pi / 180.0
@@ -193,6 +193,7 @@ class Viewport(QtWidgets.QWidget):
         self.tools.changed.connect(self.ann_tools.cancel)
         self.bp_tools = bluepencil.BPTools(self)    # Blue Pencil (2D drawings keyed on frames)
         self.sculpt = sculpt.ViewSculpt(self)        # Sculpt Mode: brush strokes, brush circle
+        self.mesh_tools = meshtools.MeshTools(self)  # Edit Mesh: Loop Cut, Knife, Bisect, Extrude / Inset / Bevel
         self.tools.changed.connect(self.bp_tools.tool_changed)
         bluepencil.settings().changed.connect(self.update)
 
@@ -610,6 +611,8 @@ class Viewport(QtWidgets.QWidget):
         if self.show_boxes:
             self._paint_selection(p, mats)
         self.ann_tools.paint(p, mats)        # annotations, rulers, the Add tool's box
+        if self._modal is None and self._vmodal is None:
+            self.mesh_tools.paint(p)         # loop cut preview, knife points, bisect line
         try:
             bluepencil.paint(self, p)        # Blue Pencil drawings (+ the tool's own drawing)
         except Exception as ex:
@@ -1022,6 +1025,9 @@ class Viewport(QtWidgets.QWidget):
         elif self._vmodal:
             p.setPen(QtGui.QColor("#ffffff"))
             p.drawText(12, self.height() - 14, self._vmodal.text())
+        elif self.mesh_tools.active():
+            p.setPen(QtGui.QColor("#ffffff"))
+            p.drawText(12, self.height() - 14, self.mesh_tools.text())
         if self._failed:
             p.setPen(QtGui.QColor("#ff7070"))
             p.drawText(QtCore.QRectF(self.rect()).adjusted(20, 50, -20, -20),
@@ -1816,6 +1822,8 @@ class Viewport(QtWidgets.QWidget):
                 return
             if self.sculpt.press(ev, pos):          # Sculpt Mode: brush stroke
                 return
+            if self.mesh_tools.press(ev, pos):      # Edit Mesh tools: loop cut, knife, bisect, drag tools
+                return
             tool = self.tools.tool
             if tool not in ("SELECT", "CURSOR"):
                 hid = gizmo.hit(gizmo.handles(self, tool), pos)
@@ -1841,12 +1849,16 @@ class Viewport(QtWidgets.QWidget):
         elif b == QtCore.Qt.RightButton:
             if self.ann_tools.press(ev, pos):     # finishes a polygon / cancels Add
                 return
+            if self.mesh_tools.press(ev, pos):    # cancels a loop cut / knife started from a key or menu
+                return
             self._context_menu(ev.globalPosition().toPoint())
 
     def mouseDoubleClickEvent(self, ev):
         if self.bp_tools.double_click(ev, ev.position()):
             return
         if self.ann_tools.double_click(ev, ev.position()):
+            return
+        if self.mesh_tools.double_click(ev, ev.position()):   # knife: cut · Edit Mesh: loop select (keymap)
             return
         super().mouseDoubleClickEvent(ev)
 
@@ -1879,6 +1891,8 @@ class Viewport(QtWidgets.QWidget):
             self._modal_update(pos)
             return
         if self.sculpt.move(ev, pos):
+            return
+        if not self._nav and self._navg is None and self.mesh_tools.move(ev, pos):
             return
         g = self._navg
         if g is not None and not self._nav:
@@ -1949,6 +1963,9 @@ class Viewport(QtWidgets.QWidget):
         pos = ev.position()
         if self.sculpt.release(ev):
             return
+        if self._vmodal and self._vmodal.release_confirm and ev.button() == QtCore.Qt.LeftButton:
+            self._vmodal.finish(True)      # a tool drag (Inset, Bevel, Loop Cut slide): releasing confirms
+            return
         if self._modal and self._modal.get("drag") and ev.button() == self._modal.get(
                 "drag_button", QtCore.Qt.LeftButton):
             self._modal_end(True)          # gizmo drag: releasing the button confirms
@@ -1968,6 +1985,8 @@ class Viewport(QtWidgets.QWidget):
         if self.bp_tools.release(ev, pos):
             return
         if self.ann_tools.release(ev, pos):
+            return
+        if self.mesh_tools.release(ev, pos):
             return
         if ev.button() == QtCore.Qt.LeftButton:
             if self._cursor_drag:
@@ -2000,13 +2019,16 @@ class Viewport(QtWidgets.QWidget):
                     "ADD" if mods & QtCore.Qt.ShiftModifier else "SET")
                 self._box = None
                 self.select_box(rect, mode)
-            else:
+            elif not (mods & (QtCore.Qt.ControlModifier | QtCore.Qt.ShiftModifier) and bpy.context.mode == "EDIT_MESH"
+                      and meshtools.keymap_pick(self, pos.x(), pos.y(), mods, False)):
                 self.select_click(pos.x(), pos.y(), bool(mods & QtCore.Qt.ShiftModifier))
             self._press_pos = None
             self.update()
 
     def wheelEvent(self, ev):
         if self.bp_tools.wheel(ev):
+            return
+        if self.mesh_tools.wheel(ev):          # loop cut: number of cuts
             return
         if self.ann_tools.wheel(ev):
             return
@@ -2032,7 +2054,8 @@ class Viewport(QtWidgets.QWidget):
         if ev.type() == QtCore.QEvent.ShortcutOverride:
             # a key that is a 3D View shortcut belongs to the view, not to a window shortcut
             # (e.g. Shift+Space = tool menu here, not the window's Space = play)
-            if self._modal or self._vmodal or keymap.view_owns(ev, bpy.context.mode) or self.bp_tools.owns_key(ev):
+            if (self._modal or self._vmodal or keymap.view_owns(ev, bpy.context.mode) or self.bp_tools.owns_key(ev)
+                    or self.mesh_tools.owns_key(ev)):
                 ev.accept()
                 return True
         if ev.type() == QtCore.QEvent.NativeGesture:
@@ -2066,6 +2089,9 @@ class Viewport(QtWidgets.QWidget):
         text = ev.text()
         if self._vmodal:
             self._vmodal.key(ev)
+            return
+        if not self._modal and self.mesh_tools.key(ev):
+            self.update()
             return
         if self._modal:
             if key in (QtCore.Qt.Key_Escape,):

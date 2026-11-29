@@ -360,6 +360,8 @@ def spreadsheet():
 TOOLS = {"SELECT": ("TWEAK", "BOX", "CIRCLE", "LASSO"), "CURSOR": None, "MOVE": None, "ROTATE": None,
          "SCALE": ("SCALE", "CAGE"), "TRANSFORM": None, "ANNOTATE": ("FREEHAND", "LINE", "POLYGON", "ERASER"),
          "MEASURE": None, "ADD": ("CUBE", "CONE", "CYLINDER", "UV_SPHERE", "ICO_SPHERE"),
+         "EXTRUDE": None, "INSET": None, "BEVEL": None, "LOOP_CUT": ("LOOP_CUT", "OFFSET"),
+         "KNIFE": ("KNIFE", "BISECT"),
          "BLUE_PENCIL": ("PENCIL", "BRUSH", "ERASER", "TEXT", "LINE", "ARROW", "ELLIPSE", "RECT", "TRANSFORM")}
 
 
@@ -378,6 +380,7 @@ def set_tool(tool, variant=None):
 
         qt_shell.api.set_tool("ANNOTATE", "POLYGON")
         qt_shell.api.set_tool("ADD", "CYLINDER")    # Add tools only work in Object Mode
+        qt_shell.api.set_tool("LOOP_CUT")           # Edit Mesh tools: EXTRUDE, INSET, BEVEL, LOOP_CUT, KNIFE
         qt_shell.api.set_tool("MEASURE")"""
     tool = str(tool).upper()
     if tool not in TOOLS:

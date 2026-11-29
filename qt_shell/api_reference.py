@@ -449,10 +449,12 @@ print(qs.cleanup("demo"))                      # 1
 C("api.set_tool", "tools", "set_tool(tool, variant=None)", "bool",
   "Activates a tool of the 3D viewport's toolbar (shared by all views). qt_shell.api.TOOLS lists the tools and "
   "their variants. Raises ValueError for an unknown tool or variant.",
-  [("tool", "str", "SELECT, CURSOR, MOVE, ROTATE, SCALE, TRANSFORM, ANNOTATE, MEASURE, ADD or BLUE_PENCIL."),
+  [("tool", "str", "SELECT, CURSOR, MOVE, ROTATE, SCALE, TRANSFORM, ANNOTATE, MEASURE, ADD, BLUE_PENCIL or the "
+                   "Edit Mesh tools EXTRUDE, INSET, BEVEL, LOOP_CUT, KNIFE."),
    ("variant", "str", "SELECT: TWEAK BOX CIRCLE LASSO · SCALE: SCALE CAGE · ANNOTATE: FREEHAND LINE POLYGON "
                       "ERASER · ADD: CUBE CONE CYLINDER UV_SPHERE ICO_SPHERE · BLUE_PENCIL: PENCIL BRUSH ERASER "
-                      "TEXT LINE ARROW ELLIPSE RECT TRANSFORM.")],
+                      "TEXT LINE ARROW ELLIPSE RECT TRANSFORM · LOOP_CUT: LOOP_CUT OFFSET · KNIFE: KNIFE "
+                      "BISECT.")],
   example='''
 import qt_shell.api as qs
 
