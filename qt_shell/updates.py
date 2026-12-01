@@ -125,6 +125,75 @@ def auto_enabled():
     return str(_settings().value("updates/auto", "false")).lower() == "true"
 
 
+LINK_COLOR = "#6fa8ff"
+
+
+class NotesView(QtWidgets.QScrollArea):
+    """Release notes, one rich-text label per release in a scroll area.
+
+    One QTextBrowser with the notes of all newer releases (thousands of pixels tall) lost its normal text when
+    scrolled past ~2000 px on Windows – only `code` and the bullets were still drawn (owner, 2026-12-01).
+    Each label here paints at its own small coordinates."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setWidgetResizable(True)
+        self.setFrameShape(QtWidgets.QFrame.StyledPanel)
+        self.inner = QtWidgets.QWidget(self)
+        self.inner.setObjectName("qtshellNotes")
+        self.inner.setStyleSheet(f"QWidget#qtshellNotes {{ background: {theme.C['base']}; }}")
+        self.box = QtWidgets.QVBoxLayout(self.inner)
+        self.box.setContentsMargins(10, 8, 10, 8)
+        self.box.setSpacing(10)
+        self.box.addStretch(1)
+        self.setWidget(self.inner)
+        self.labels = []
+
+    def set_notes(self, markdowns):
+        for lab in self.labels:
+            self.box.removeWidget(lab)
+            lab.hide()                       # deleteLater alone left the old notes drawn under the new ones
+            lab.deleteLater()
+        self.labels = []
+        for i, md in enumerate(markdowns):
+            if i:
+                line = QtWidgets.QFrame(self.inner)
+                line.setFrameShape(QtWidgets.QFrame.HLine)
+                line.setStyleSheet(f"QFrame {{ color: {theme.C['dim']}; }}")
+                self.box.insertWidget(self.box.count() - 1, line)
+                self.labels.append(line)
+            lab = QtWidgets.QLabel(self.inner)
+            lab.setTextFormat(QtCore.Qt.RichText)
+            lab.setText(notes_html(md))
+            lab.setWordWrap(True)
+            lab.setOpenExternalLinks(True)
+            lab.setTextInteractionFlags(QtCore.Qt.TextBrowserInteraction)
+            lab.setAlignment(QtCore.Qt.AlignTop | QtCore.Qt.AlignLeft)
+            lab.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Minimum)
+            self.box.insertWidget(self.box.count() - 1, lab)
+            self.labels.append(lab)
+        self.verticalScrollBar().setValue(0)
+
+    def text(self):
+        """All the notes as plain text (tests)."""
+        return "\n".join(lab.text() for lab in self.labels if isinstance(lab, QtWidgets.QLabel))
+
+
+def notes_html(md):
+    """One release's notes (Markdown) → HTML: links readable blue (Qt writes a fixed dark blue), text in the
+    theme's text colour."""
+    doc = QtGui.QTextDocument()
+    F = QtGui.QTextDocument.MarkdownFeature
+    try:            # raw HTML as text: "<label> Note" in a release note swallowed the rest of it
+        doc.setMarkdown(md, F.MarkdownDialectGitHub | F.MarkdownNoHTML)
+    except Exception:
+        doc.setMarkdown(md)
+    html = doc.toHtml()
+    html = re.sub(r'(<a href="[^"]*"><span style="[^"]*?color:)#[0-9a-fA-F]{6}', r"\g<1>" + LINK_COLOR, html)
+    html = html.replace('<body style="', f'<body style=" color:{theme.C["text"]};', 1)
+    return html
+
+
 class UpdateDialog(QtWidgets.QDialog):
     """Help → Check for Qt Shell Updates…"""
 
@@ -150,11 +219,7 @@ class UpdateDialog(QtWidgets.QDialog):
         vrow.addWidget(self.version_label)
         vrow.addWidget(self.version_combo, 1)
         lay.addLayout(vrow)
-        self.notes = QtWidgets.QTextBrowser(self)
-        self.notes.setOpenExternalLinks(True)
-        pal = self.notes.palette()                 # readable links on the dark theme
-        pal.setColor(QtGui.QPalette.Link, QtGui.QColor("#6fa8ff"))
-        self.notes.setPalette(pal)
+        self.notes = NotesView(self)
         self.notes.setVisible(False)
         lay.addWidget(self.notes, 1)
         self.progress = QtWidgets.QProgressBar(self)
@@ -293,13 +358,8 @@ class UpdateDialog(QtWidgets.QDialog):
             self._buttons()
             return
         shown = self.newer if (self.newer and rel is self.newer[0]) else [rel]
-        md = "\n\n---\n\n".join(f"# {r['name']}\n\n*{r['date']}* · [release page]({r['url']})\n\n{r['notes']}"
-                                  for r in shown)
-        self.notes.setMarkdown(md)
-        # Qt gives links a fixed dark blue – unreadable on the dark theme
-        html = re.sub(r'(<a href="[^"]*"><span style="[^"]*?color:)#[0-9a-fA-F]{6}', r"\g<1>#6fa8ff",
-                      self.notes.toHtml())
-        self.notes.setHtml(html)
+        self.notes.set_notes([f"# {r['name']}\n\n*{r['date']}* · [release page]({r['url']})\n\n{r['notes']}"
+                              for r in shown])
         self.notes.setVisible(True)
         self._buttons()
 
