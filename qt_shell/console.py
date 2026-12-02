@@ -69,6 +69,16 @@ def reset_complete_style():
         s.remove(f"console/complete_color_{kind}")
 
 
+# Qt Shell API getters Tab may call to complete what follows them (`qs.main_window().` → the window's
+# attributes) – no side effects; Blender's own completer stops at a call
+SAFE_CALLS = ("is_running", "main_window", "status_history", "get_view", "viewport", "viewport_size",
+              "view_matrix", "projection_matrix", "viewport_layout", "viewports", "view3d_space",
+              "current_owner", "active_tool", "timeline", "outliner", "graph_editor", "uv_editor",
+              "render_view", "image_editor", "video_sequencer", "spreadsheet")
+_CALL_TAIL = re.compile(r"([A-Za-z_][\w.]*)\(\)((?:\.[A-Za-z_]\w*)*\.\w*|\[['\"]?\w*)$")
+_PLACEHOLDER = "qtshellCALL"
+
+
 def _intellisense():
     """Blender's console completion module (Blender 5.x: _bl_console_utils, older: bl_console_utils)."""
     for name in ("_bl_console_utils.autocomplete.intellisense", "bl_console_utils.autocomplete.intellisense"):
@@ -85,6 +95,13 @@ class Console(QtWidgets.QWidget):
         self.ns = {"bpy": bpy, "C": bpy.context, "D": bpy.data, "mathutils": mathutils,
                    "Vector": mathutils.Vector, "Matrix": mathutils.Matrix,
                    "Euler": mathutils.Euler, "Quaternion": mathutils.Quaternion}
+        # the add-on itself, so `qt_shell.` and `qs.` (the API, like in the Text editor) complete and run
+        # without an import first
+        try:
+            self.ns["qt_shell"] = importlib.import_module(__package__)
+            self.ns["qs"] = importlib.import_module(__package__ + ".api")
+        except Exception:
+            pass
         self.completer = rlcompleter.Completer(self.ns)
         self.history = []
         self.hpos = 0
@@ -106,11 +123,11 @@ class Console(QtWidgets.QWidget):
         lay.addWidget(self.out)
         self.inp = QtWidgets.QLineEdit()
         self.inp.setFont(font)
-        self.inp.setPlaceholderText(">>> Python (bpy, C, D) – Tab completes, ↑↓ history")
+        self.inp.setPlaceholderText(">>> Python (bpy, C, D, qt_shell, qs) – Tab completes, ↑↓ history")
         self.inp.returnPressed.connect(self._run)
         self.inp.installEventFilter(self)
         lay.addWidget(self.inp)
-        self.write("Qt Shell – Python console. Variables: bpy, C (context), D (data).\n", "#8fb3ff")
+        self.write("Qt Shell – Python console. Variables: bpy, C (context), D (data), qt_shell, qs (= qt_shell.api).\n", "#8fb3ff")
         hub.log.connect(self._on_log)
 
     _LINK = re.compile(r'File "([^"]+)", line (\d+)')
@@ -258,15 +275,52 @@ class Console(QtWidgets.QWidget):
         if intellisense is None:
             return None
         before = text[:cur]
+        call = self._safe_call(before)
+        if call is not None:                     # `qs.main_window().` – complete on the getter's result
+            head, value, rest = call
+            ns = dict(self.ns)
+            ns[_PLACEHOLDER] = value
+            res = self._intellisense_complete(intellisense, before[:len(before) - len(head) - len(rest) - 2] +
+                                              _PLACEHOLDER + rest, ns)
+            if res is None:
+                return None
+            matches, word, tip = res
+            fix = lambda t: t.replace(_PLACEHOLDER, head + "()", 1)
+            return [fix(m) for m in matches], fix(word), tip
+        return self._intellisense_complete(intellisense, before, self.ns)
+
+    def _safe_call(self, before):
+        """(callee text, result, rest) when the text ends with a call of a Qt Shell API getter (SAFE_CALLS)."""
+        m = _CALL_TAIL.search(before)
+        if not m:
+            return None
+        head, rest = m.group(1), m.group(2)
+        names = head.split(".")
+        try:
+            obj = self.ns[names[0]]
+            for n in names[1:]:
+                obj = getattr(obj, n)
+        except Exception:
+            return None
+        api = self.ns.get("qs")
+        if api is None or names[-1] not in SAFE_CALLS or getattr(api, names[-1], None) is not obj:
+            return None
+        try:
+            return head, obj(), rest
+        except Exception:
+            return None
+
+    @staticmethod
+    def _intellisense_complete(intellisense, before, ns):
         last = re.split(r"[.\[(\s'\"]", before)[-1]
         private = last.startswith("_")
         tip = ""
         try:
             if before.strip().endswith("("):     # call tip, like Blender's expand()
                 calltip = importlib.import_module(intellisense.__name__.rsplit(".", 1)[0] + ".complete_calltip")
-                matches, word, tip = calltip.complete(before, len(before), self.ns)
+                matches, word, tip = calltip.complete(before, len(before), ns)
             else:
-                matches, word = intellisense.complete(before, len(before), self.ns, private)[:2]
+                matches, word = intellisense.complete(before, len(before), ns, private)[:2]
         except Exception:
             return None
         matches = [m for m in (matches or []) if isinstance(m, str)]
