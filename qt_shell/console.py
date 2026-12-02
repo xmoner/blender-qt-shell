@@ -7,7 +7,9 @@ import code
 import re
 import urllib.parse
 import contextlib
+import importlib
 import io
+import os
 import rlcompleter
 import traceback
 
@@ -65,6 +67,16 @@ def reset_complete_style():
     s.remove("console/complete_layout")
     for kind, _l, _d in COMPLETE_KINDS:
         s.remove(f"console/complete_color_{kind}")
+
+
+def _intellisense():
+    """Blender's console completion module (Blender 5.x: _bl_console_utils, older: bl_console_utils)."""
+    for name in ("_bl_console_utils.autocomplete.intellisense", "bl_console_utils.autocomplete.intellisense"):
+        try:
+            return importlib.import_module(name)
+        except Exception:
+            pass
+    return None
 
 
 class Console(QtWidgets.QWidget):
@@ -216,11 +228,57 @@ class Console(QtWidgets.QWidget):
         return False
 
     def _complete(self):
+        """Tab: like Blender's Python console – Blender's own intellisense (_bl_console_utils) completes
+        names, imports and keys of collections (bpy.data.objects[' → 'Camera'] …), inserts the common
+        part and lists the rest; after '(' it shows the call tip. Fallback: rlcompleter."""
         text = self.inp.text()
+        cur = self.inp.cursorPosition()
+        res = self.blender_complete(text, cur)
+        if res is None:
+            self._complete_rl(text[:cur], text[cur:])
+            return
+        matches, word, tip = res
+        if matches:
+            common = os.path.commonprefix(matches)
+            add = common[len(word):] if common.startswith(word) else ""
+            if add:
+                self.inp.setText(text[:cur] + add + text[cur:])
+                self.inp.setCursorPosition(cur + len(add))
+            if len(matches) > 1:
+                self.write(">>> " + text + "\n", "#d0d0d0")
+                self.show_completions(matches, word + add)
+            return
+        if tip:
+            self.write(">>> " + text + "\n", "#d0d0d0")
+            self.write(tip.rstrip("\n") + "\n", "#9a9a9a")
+
+    def blender_complete(self, text, cur):
+        """(matches, word, call tip) from Blender's console intellisense, or None when it's missing."""
+        intellisense = _intellisense()
+        if intellisense is None:
+            return None
+        before = text[:cur]
+        last = re.split(r"[.\[(\s'\"]", before)[-1]
+        private = last.startswith("_")
+        tip = ""
+        try:
+            if before.strip().endswith("("):     # call tip, like Blender's expand()
+                calltip = importlib.import_module(intellisense.__name__.rsplit(".", 1)[0] + ".complete_calltip")
+                matches, word, tip = calltip.complete(before, len(before), self.ns)
+            else:
+                matches, word = intellisense.complete(before, len(before), self.ns, private)[:2]
+        except Exception:
+            return None
+        matches = [m for m in (matches or []) if isinstance(m, str)]
+        return matches, word or "", tip
+
+    def _complete_rl(self, text, after=""):
         start = len(text)
         while start > 0 and (text[start - 1].isalnum() or text[start - 1] in "._"):
             start -= 1
         word = text[start:]
+        if not word:                              # rlcompleter answers '' with a tab character
+            return
         opts = []
         i = 0
         while True:
@@ -235,13 +293,13 @@ class Console(QtWidgets.QWidget):
         if not opts:
             return
         if len(opts) == 1:
-            self.inp.setText(text[:start] + opts[0])
+            self.inp.setText(text[:start] + opts[0] + after)
+            self.inp.setCursorPosition(start + len(opts[0]))
             return
-        prefix = opts[0]
-        for o in opts[1:]:
-            while not o.startswith(prefix):
-                prefix = prefix[:-1]
-        self.inp.setText(text[:start] + prefix)
+        prefix = os.path.commonprefix(opts)
+        self.inp.setText(text[:start] + prefix + after)
+        self.inp.setCursorPosition(start + len(prefix))
+        self.write(">>> " + text + after + "\n", "#d0d0d0")
         self.show_completions(opts)
 
     def completion_kind(self, opt):
@@ -273,13 +331,24 @@ class Console(QtWidgets.QWidget):
                 return "function"
         return "function" if opt.endswith("(") else "attribute"
 
-    def show_completions(self, opts):
+    @staticmethod
+    def completion_label(match, word=""):
+        """What the list shows of one match: the name after the last '.' – or after '[' / the quote for
+        keys ('Camera']), like Blender's console."""
+        if word and match.startswith(word):
+            k = max(word.rfind(".") + 1, word.rfind("[") + 1)
+            if word[k:k + 1] in ("'", '"'):
+                k += 1
+            return match[k:]
+        return match.split(".")[-1]
+
+    def show_completions(self, opts, word=""):
         """Writes the Tab completion list in the chosen layout and colours (Qt Preferences → Console)."""
         st = complete_style()
         vertical = st["layout"] == "VERTICAL"
         items = opts[:200] if vertical else opts[:80]
         for n, o in enumerate(items):
-            label = o.split(".")[-1].rstrip(" ")
+            label = self.completion_label(o, word).rstrip(" ")
             sep = "\n" if vertical else ("  " if n < len(items) - 1 else "\n")
             self.write(("  " if vertical else "") + label + sep, st[self.completion_kind(o)])
         more = len(opts) - len(items)
