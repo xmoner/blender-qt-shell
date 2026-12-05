@@ -23,7 +23,7 @@ from . import bridge
 SCENE = ".Qt Shell material preview"
 SLOT_NAME = "Qt Shell preview"      # the render slot the Qt previews render into (shared with the sequencer)
 SETTINGS_KEY = "properties/preview_sharp"
-MAX_SIZE = 768
+MAX_SIZE = 1024
 
 
 def sharp_enabled():

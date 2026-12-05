@@ -124,15 +124,108 @@ _sharp_images = {}   # ID pointer → the last sharp render (QImage) – shown a
 
 
 class _PreviewView(QtWidgets.QWidget):
-    """The rendered preview, scaled to the panel like Blender's preview area."""
+    """The rendered preview, scaled to the panel like Blender's preview area. Its height can be changed:
+    drag the bottom edge, or Ctrl + mouse wheel; double-click the bottom edge = default size. The height is
+    remembered (QSettings properties/preview_height) and shared by all previews."""
+
+    HEIGHT_KEY = "properties/preview_height"
+    GRIP = 7            # px at the bottom edge that resize
+    MIN_H, MAX_H = 80, 1000
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.image = None
-        h = int(200 * getattr(theme, "ui_scale", 1.0))
-        self.setMinimumHeight(h)
+        self.on_resized = None          # called when the user finished changing the size
+        self._drag = None
+        self.setMouseTracking(True)
         self.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
-        self.setFixedHeight(h)
+        self.setFixedHeight(self.saved_height())
+        self.setToolTip(tr("Preview") + "\n" + tr("Drag the bottom edge or Ctrl + mouse wheel: bigger / smaller")
+                        + "\n" + tr("Double-click the bottom edge: default size"))
+        self._done = QtCore.QTimer(self)
+        self._done.setSingleShot(True)
+        self._done.setInterval(400)
+        self._done.timeout.connect(self._finished)
+
+    @classmethod
+    def default_height(cls):
+        return int(200 * getattr(theme, "ui_scale", 1.0))
+
+    @classmethod
+    def saved_height(cls):
+        try:
+            v = int(QtCore.QSettings("QtShell", "QtShell").value(cls.HEIGHT_KEY, 0) or 0)
+        except Exception:
+            v = 0
+        return max(cls.MIN_H, min(cls.MAX_H, v)) if v else cls.default_height()
+
+    def set_height(self, h, save=True):
+        h = max(self.MIN_H, min(self.MAX_H, int(h)))
+        if h != self.height():
+            self.setFixedHeight(h)
+        if save:
+            QtCore.QSettings("QtShell", "QtShell").setValue(self.HEIGHT_KEY, h)
+
+    def _finished(self):
+        if self.on_resized is not None:
+            self.on_resized()
+
+    def _on_grip(self, pos):
+        return pos.y() >= self.height() - self.GRIP
+
+    def mousePressEvent(self, ev):
+        if ev.button() == QtCore.Qt.LeftButton and self._on_grip(ev.position().toPoint()):
+            self._drag = (ev.globalPosition().y(), self.height())
+            ev.accept()
+            return
+        super().mousePressEvent(ev)
+
+    def mouseMoveEvent(self, ev):
+        if self._drag is not None:
+            y0, h0 = self._drag
+            self.set_height(h0 + ev.globalPosition().y() - y0, save=False)
+            ev.accept()
+            return
+        self.setCursor(QtCore.Qt.SizeVerCursor if self._on_grip(ev.position().toPoint())
+                       else QtCore.Qt.ArrowCursor)
+        super().mouseMoveEvent(ev)
+
+    def mouseReleaseEvent(self, ev):
+        if self._drag is not None and ev.button() == QtCore.Qt.LeftButton:
+            self._drag = None
+            self.set_height(self.height())
+            self._done.start()
+            ev.accept()
+            return
+        super().mouseReleaseEvent(ev)
+
+    def mouseDoubleClickEvent(self, ev):
+        if self._on_grip(ev.position().toPoint()):
+            self.set_height(self.default_height())
+            self._done.start()
+            ev.accept()
+            return
+        super().mouseDoubleClickEvent(ev)
+
+    def leaveEvent(self, ev):
+        if self._drag is None:
+            self.unsetCursor()
+        super().leaveEvent(ev)
+
+    def wheelEvent(self, ev):
+        if ev.modifiers() & QtCore.Qt.ControlModifier:
+            step = 1 if ev.angleDelta().y() > 0 else -1
+            self.set_height(self.height() + step * max(10, self.height() // 8))
+            self._done.start()
+            ev.accept()
+            return
+        super().wheelEvent(ev)        # plain wheel scrolls the panel
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        if ev.oldSize().width() > 0 and abs(ev.size().width() - ev.oldSize().width()) > 2 \
+                and self._drag is None:
+            self._done.start()        # the dock got wider / narrower: a sharp preview renders again
 
     on_show = None
 
@@ -164,7 +257,49 @@ class _PreviewView(QtWidgets.QWidget):
         else:
             p.setPen(QtGui.QColor("#808080"))
             p.drawText(r, QtCore.Qt.AlignCenter, tr("Rendering preview…"))
+        # the resize grip: three short lines in the middle of the bottom edge
+        p.setPen(QtGui.QPen(QtGui.QColor("#5a5a5a"), 1))
+        cx, by = r.center().x(), r.bottom() - 2
+        for i in range(2):
+            p.drawLine(cx - 10 + i * 3, by - i * 2, cx + 10 - i * 3, by - i * 2)
         p.end()
+
+
+class _ButtonColumn(QtWidgets.QWidget):
+    """The preview's buttons (types, World, HD) in a column that wraps into more columns when the preview is
+    made smaller than the column, so the panel can really shrink."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.items = []                 # widgets, None = a small gap
+        self.grid = QtWidgets.QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setSpacing(1)
+
+    def addWidget(self, w):
+        self.items.append(w)
+
+    def addSpacing(self):
+        self.items.append(None)
+
+    def relayout(self, height):
+        while self.grid.count():
+            self.grid.takeAt(0)
+        bh = max((w.sizeHint().height() for w in self.items if w is not None), default=24) + 1
+        rows = max(1, int(height) // bh)
+        need = len(self.items)
+        if need > rows:                 # too short: drop the gaps
+            items = [w for w in self.items if w is not None]
+        else:
+            items = self.items
+        r = c = 0
+        for w in items:
+            if w is not None:
+                self.grid.addWidget(w, r, c)
+            r += 1
+            if r >= rows:
+                r, c = 0, c + 1
+        self.setMaximumHeight(max(bh, int(height)))
 
 
 class PreviewBinding(rw.Binding):
@@ -185,14 +320,14 @@ class PreviewBinding(rw.Binding):
         lay.setSpacing(2)
         self.view = _PreviewView(w)
         self.view.on_show = self._shown
+        self.view.on_resized = self._resized
         lay.addWidget(self.view, 1)
         self.type_buttons = {}
         self.world_btn = None
         self.sharp_btn = None
+        self.button_box = None
         if show_buttons and isinstance(idb, bpy.types.Material):
-            col = QtWidgets.QVBoxLayout()
-            col.setSpacing(1)
-            col.setContentsMargins(0, 0, 0, 0)
+            col = _ButtonColumn(w)
             try:
                 items = list(idb.bl_rna.properties["preview_render_type"].enum_items)
             except Exception:
@@ -210,7 +345,7 @@ class PreviewBinding(rw.Binding):
                 pytips.tag(b, f"{pytips.prop_text(idb, 'preview_render_type')} = {it.identifier!r}")
                 col.addWidget(b)
                 self.type_buttons[it.identifier] = b
-            col.addSpacing(6)
+            col.addSpacing()
             if hasattr(idb, "use_preview_world"):
                 b = QtWidgets.QToolButton(w)
                 b.setCheckable(True)
@@ -224,7 +359,7 @@ class PreviewBinding(rw.Binding):
                 pytips.tag(b, f"{pytips.prop_text(idb, 'use_preview_world')} = True")
                 col.addWidget(b)
                 self.world_btn = b
-            col.addSpacing(6)
+            col.addSpacing()
             from . import matpreview
             b = QtWidgets.QToolButton(w)
             b.setCheckable(True)
@@ -237,8 +372,9 @@ class PreviewBinding(rw.Binding):
             pytips.tag(b, f"import qt_shell.matpreview\nqt_shell.matpreview.set_sharp(True)")
             col.addWidget(b)
             self.sharp_btn = b
-            col.addStretch(1)
-            lay.addLayout(col)
+            lay.addWidget(col, 0, QtCore.Qt.AlignTop)
+            self.button_box = col
+            col.relayout(self.view.height())
         self.widget = w
         self.timer = QtCore.QTimer(w)
         self.timer.setInterval(250)
@@ -283,6 +419,16 @@ class PreviewBinding(rw.Binding):
             pass
         self.refresh()
         self.debounce.start()       # one render (the change also reaches refresh through the depsgraph)
+
+    def _resized(self):
+        """The preview got bigger / smaller: the button column follows, a sharp preview renders again."""
+        if not self.widget_ok():
+            return
+        if self.button_box is not None:
+            self.button_box.relayout(self.view.height())
+        if self._sharp():
+            _sharp_images.pop(self.ptr, None)
+            self.debounce.start()
 
     def _set_sharp(self, on):
         from . import matpreview
