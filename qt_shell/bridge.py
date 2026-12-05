@@ -200,9 +200,14 @@ def op_label(idname):
         return idname
 
 
+PROPS_CTX = "_qtshell_props"   # key in an operator ctx: the Properties tab's members (only for data_path)
+
+
 def op_poll(idname, ctx=None):
     try:
         op = get_op(idname)
+        if ctx and PROPS_CTX in ctx:
+            ctx = {k: v for k, v in ctx.items() if k != PROPS_CTX}
         if ctx:
             with bpy.context.temp_override(**ctx):
                 return op.poll()
@@ -217,9 +222,40 @@ op_listeners = []          # fn(idname) before every run_op (sculpt.py: strokes 
 op_depth = 0
 
 
+_DATA_PATH_OPS = ("wm.properties_add", "wm.properties_edit", "wm.properties_remove")
+
+
+def context_data_path(value):
+    """A path that resolves from any context to value (e.g. "blend_data.materials['Material']") – for
+    operators that eval("context." + data_path) with members only the Properties editor has."""
+    idb = getattr(value, "id_data", None)
+    r = repr(idb) if idb is not None else ""
+    if not r.startswith("bpy.data."):
+        return None
+    base = "blend_data." + r[len("bpy.data."):]
+    if value == idb:
+        return base
+    try:
+        sub = value.path_from_id()
+    except Exception:
+        return None
+    return f"{base}.{sub}" if sub and not sub.startswith("[") else f"{base}{sub}"
+
+
 def run_op(idname, props=None, ctx=None, invoke=False):
     """Runs a Blender operator from Qt. Returns the result set (or {'CANCELLED'})."""
     props = dict(props or {})
+    # Custom Properties buttons: data_path names a Properties-editor member (material, mesh, bone …) that a
+    # temp_override can't provide – point it at the data itself
+    members = {}
+    if ctx and PROPS_CTX in ctx:
+        ctx = dict(ctx)
+        members = ctx.pop(PROPS_CTX) or {}
+        ctx = ctx or None
+    if idname in _DATA_PATH_OPS and props.get("data_path") in members:
+        path = context_data_path(members[props["data_path"]])
+        if path:
+            props["data_path"] = path
     for fn in op_listeners:
         try:
             fn(idname)

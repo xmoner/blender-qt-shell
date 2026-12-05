@@ -125,6 +125,7 @@ class PanelPage(QtWidgets.QScrollArea):
 
     def _add_panel(self, lay, cls, header, body, children, builders):
         b = qt_ui.Builder(self.on_change, self.state)
+        b.base_ctx = lambda tab=self.ctx_name: fake_ui.context_members(tab)
         builders.append(b)
         opts = getattr(cls, "bl_options", set()) or set()
         hw = b.build(header, "row") if header is not None else None

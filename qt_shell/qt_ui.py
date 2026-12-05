@@ -5,6 +5,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from . import fake_ui, rna_widgets as rw, theme
 from . import blicons
 from . import pytips
+from . import bridge
 from .bridge import op_label, op_poll, op_rna_props, run_op, tr
 from .bridge import undo_push as bridge_undo
 
@@ -667,6 +668,7 @@ class Builder:
         self.on_change = on_change
         self.state = panel_state if panel_state is not None else {}
         self.toggle_text = False        # icon toggles also show a short name (popovers / context menus)
+        self.base_ctx = None            # fn() → context members for operators (Properties tab: material …)
 
     def refresh(self):
         """Refreshes values; returns False if some data no longer exists."""
@@ -845,14 +847,14 @@ class Builder:
                 b = QtWidgets.QPushButton(tr(e.name))
                 pytips.tag_op(b, a["idname"], {a["prop"]: e.identifier})
                 b.clicked.connect(lambda _=False, i=e.identifier: run_op(a["idname"], {a["prop"]: i},
-                                                                           f.get("ctx_ptrs")))
+                                                                           self._op_ctx(f.get("ctx_ptrs"))))
                 lay.addWidget(b)
         elif k == "operator_menu_enum":
             btn = QtWidgets.QToolButton()
             btn.setText((a.get("text") or op_label(a["idname"])) + " ▾")
             btn.setPopupMode(QtWidgets.QToolButton.InstantPopup)
             m = QtWidgets.QMenu(btn)
-            fill_operator_enum_menu(m, a["idname"], a["prop"], a.get("props"), f.get("ctx_ptrs"))
+            fill_operator_enum_menu(m, a["idname"], a["prop"], a.get("props"), self._op_ctx(f.get("ctx_ptrs")))
             btn.setMenu(m)
             w = btn
         elif k == "menu":
@@ -1006,6 +1008,18 @@ class Builder:
             pass
         return btn
 
+    def _op_ctx(self, ptrs):
+        """Context for an operator button: the page's own members (base_ctx) + the layout's pointers."""
+        out = dict(ptrs or {})
+        if self.base_ctx is not None:
+            try:
+                members = dict(self.base_ctx() or {})
+            except Exception:
+                members = {}
+            if members:          # not a temp_override – bridge.run_op uses it for data_path only
+                out[bridge.PROPS_CTX] = members
+        return out or None
+
     def _operator_button(self, node):
         a = node.args
         f = node.flags
@@ -1024,9 +1038,10 @@ class Builder:
             btn.setCheckable(True)
             btn.setChecked(True)
         props = a.get("props") or {}
-        ctx = f.get("ctx_ptrs")
+        ctx = self._op_ctx(f.get("ctx_ptrs"))
         btn.setEnabled(op_poll(idname, ctx))
-        btn.clicked.connect(lambda: (run_op(idname, dict(props), ctx), self.on_change and self.on_change(None, idname)))
+        btn.clicked.connect(lambda: (run_op(idname, dict(props), self._op_ctx(f.get("ctx_ptrs"))),
+                                     self.on_change and self.on_change(None, idname)))
         if text == "" or (text is None and a.get("icon") in ICON_GLYPHS and len(label) > 18):
             btn.setMaximumWidth(theme.px(34))
         return btn

@@ -564,6 +564,20 @@ _PHYS = {"cloth": "CLOTH", "soft_body": "SOFT_BODY", "fluid": "FLUID",
          "collision": "COLLISION", "dynamic_paint": "DYNAMIC_PAINT"}
 
 
+def context_members(tab):
+    """The Properties tab's context members that operators need (material, object, mesh, world …) as
+    temp_override keywords – Blender's buttons run in the Properties editor, where e.g.
+    wm.properties_add(data_path='material') reads context.material."""
+    out = {}
+    try:
+        for k, v in properties_context(tab).__dict__["_o"].items():
+            if k != "space_data" and isinstance(v, bpy.types.bpy_struct):
+                out[k] = v
+    except Exception:
+        pass
+    return out
+
+
 def properties_context(tab):
     ctx = bpy.context
     scene = ctx.scene
