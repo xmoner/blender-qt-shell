@@ -120,6 +120,7 @@ class TemplateListBinding(rw.Binding):
 
 # ---------------------------------------------------------------- template_preview (Properties → Preview)
 _preview_done = {}   # ID pointer → bridge.shading_version its preview was last rendered for
+_sharp_images = {}   # ID pointer → the last sharp render (QImage) – shown again when the panel is rebuilt
 
 
 class _PreviewView(QtWidgets.QWidget):
@@ -140,16 +141,26 @@ class _PreviewView(QtWidgets.QWidget):
         if self.on_show is not None:          # a closed Preview panel was opened
             QtCore.QTimer.singleShot(0, self.on_show)
 
+    def pixel_side(self):
+        """The preview's side in device pixels – the size a sharp render needs."""
+        return int((min(self.width(), self.height()) - 4) * self.devicePixelRatioF())
+
     def paintEvent(self, _ev):
         p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.SmoothPixmapTransform)
         r = self.rect()
         p.fillRect(r, QtGui.QColor("#232323"))
         p.setPen(QtGui.QColor("#3a3a3a"))
         p.drawRect(r.adjusted(0, 0, -1, -1))
         if self.image is not None and not self.image.isNull():
+            # scaled to device pixels (Windows scaling) so Qt doesn't stretch it once more without smoothing
+            dpr = self.devicePixelRatioF()
             side = min(r.width(), r.height()) - 4
-            img = self.image.scaled(side, side, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation)
-            p.drawImage(r.center().x() - img.width() // 2, r.center().y() - img.height() // 2, img)
+            img = self.image.scaled(int(side * dpr), int(side * dpr), QtCore.Qt.KeepAspectRatio,
+                                    QtCore.Qt.SmoothTransformation)
+            img.setDevicePixelRatio(dpr)
+            w, h = img.width() / dpr, img.height() / dpr
+            p.drawImage(QtCore.QPointF(r.center().x() - w / 2 + 0.5, r.center().y() - h / 2 + 0.5), img)
         else:
             p.setPen(QtGui.QColor("#808080"))
             p.drawText(r, QtCore.Qt.AlignCenter, tr("Rendering preview…"))
@@ -177,6 +188,7 @@ class PreviewBinding(rw.Binding):
         lay.addWidget(self.view, 1)
         self.type_buttons = {}
         self.world_btn = None
+        self.sharp_btn = None
         if show_buttons and isinstance(idb, bpy.types.Material):
             col = QtWidgets.QVBoxLayout()
             col.setSpacing(1)
@@ -212,6 +224,19 @@ class PreviewBinding(rw.Binding):
                 pytips.tag(b, f"{pytips.prop_text(idb, 'use_preview_world')} = True")
                 col.addWidget(b)
                 self.world_btn = b
+            col.addSpacing(6)
+            from . import matpreview
+            b = QtWidgets.QToolButton(w)
+            b.setCheckable(True)
+            b.setAutoRaise(True)
+            b.setText("HD")
+            b.setToolTip(tr("Sharp preview") + "\nOn: the material is rendered by EEVEE at the panel's full size "
+                         "(sharp; Blender pauses a moment for each render).\nOff: Blender's own preview "
+                         "(128 × 128 px, fast, softer).\nThe choice is remembered.")
+            b.clicked.connect(lambda checked=False: self._set_sharp(checked))
+            pytips.tag(b, f"import qt_shell.matpreview\nqt_shell.matpreview.set_sharp(True)")
+            col.addWidget(b)
+            self.sharp_btn = b
             col.addStretch(1)
             lay.addLayout(col)
         self.widget = w
@@ -222,7 +247,10 @@ class PreviewBinding(rw.Binding):
         self.debounce.setSingleShot(True)
         self.debounce.setInterval(300)
         self.debounce.timeout.connect(self.generate)
-        self._load_image()
+        if self._sharp() and self.ptr in _sharp_images:
+            self.view.image = _sharp_images[self.ptr]
+        else:
+            self._load_image()
         self.refresh()
 
     # --- data
@@ -232,7 +260,8 @@ class PreviewBinding(rw.Binding):
     def _shown(self):
         try:
             if self.widget_ok() and self.data_ok():
-                self._load_image()
+                if not self._sharp():
+                    self._load_image()
                 self.refresh()
         except Exception:
             pass
@@ -255,11 +284,37 @@ class PreviewBinding(rw.Binding):
         self.refresh()
         self.debounce.start()       # one render (the change also reaches refresh through the depsgraph)
 
+    def _set_sharp(self, on):
+        from . import matpreview
+        matpreview.set_sharp(on)
+        _preview_done.pop(self.ptr, None)
+        self.refresh()
+        self.debounce.start()
+
+    def _sharp(self):
+        from . import matpreview
+        return isinstance(self._id(), bpy.types.Material) and matpreview.sharp_enabled()
+
     def generate(self):
-        """Asks Blender to render the preview again (a background job, ~1 s); polled until it changes."""
+        """Asks Blender to render the preview again (a background job, ~1 s); polled until it changes.
+        Sharp (materials): rendered by EEVEE at the panel's size right away (matpreview.render)."""
         if not self.widget_ok() or not self.data_ok():
             return
         from . import bridge
+        if self._sharp():
+            from . import matpreview
+            if bridge.is_rendering() or getattr(bridge, "op_depth", 0):
+                self.debounce.start()        # a render / operator is running – try again in a moment
+                return
+            img = matpreview.render(self._id(), self.view.pixel_side())
+            if img is not None:
+                _preview_done[self.ptr] = bridge.shading_version
+                _sharp_images[self.ptr] = img
+                self.timer.stop()
+                self._img_key = ("sharp", img.cacheKey())
+                self.view.image = img
+                self.view.update()
+                return
         try:
             self._id().asset_generate_preview()
         except Exception:
@@ -325,11 +380,16 @@ class PreviewBinding(rw.Binding):
             self.world_btn.blockSignals(True)
             self.world_btn.setChecked(bool(getattr(idb, "use_preview_world", False)))
             self.world_btn.blockSignals(False)
+        if self.sharp_btn is not None:
+            self.sharp_btn.blockSignals(True)
+            self.sharp_btn.setChecked(self._sharp())
+            self.sharp_btn.blockSignals(False)
         if not self.view.isVisible():     # closed panel / other tab: render when shown (_shown)
             return
         from . import bridge
         pv = idb.preview
-        if pv is None or not pv.image_size[0] or _preview_done.get(self.ptr) != bridge.shading_version:
+        if (pv is None or not pv.image_size[0] or _preview_done.get(self.ptr) != bridge.shading_version
+                or (self._sharp() and self.ptr not in _sharp_images)):
             self.debounce.start()       # (re)starts: renders once the edits pause for a moment
 
 

@@ -407,7 +407,7 @@ def _on_depsgraph_edit(*args):
             if isinstance(u.id, bpy.types.Image):   # Texture Paint strokes – Blender's view or the Qt one
                 n = u.id.name
                 image_versions[n] = image_versions.get(n, 0) + 1
-            if isinstance(u.id, _SHADING_TYPES):    # material previews (Properties) render again
+            if isinstance(u.id, _SHADING_TYPES) and not _quiet:   # material previews (Properties) render again
                 global shading_version
                 shading_version += 1
     except Exception:
