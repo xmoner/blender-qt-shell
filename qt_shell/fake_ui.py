@@ -314,8 +314,9 @@ class FakeLayout:
     def template_colormanaged_view_settings(self, data, property):
         self._item("struct", data=getattr(data, property, None))
 
-    def template_preview(self, *a, **kw):
-        pass
+    def template_preview(self, id, show_buttons=True, parent=None, slot=None, preview_id=""):
+        if id is not None:
+            self._item("preview", id=id, show_buttons=show_buttons)
 
     def template_header(self, *a, **kw):
         pass

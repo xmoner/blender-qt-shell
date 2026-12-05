@@ -377,6 +377,9 @@ def _on_depsgraph(*_args):
 
 
 image_versions = {}     # image name → bumped on every depsgraph update of that image (painting, reload …)
+shading_version = 0     # bumped on every depsgraph update of a material / world / light / texture / node tree
+_SHADING_TYPES = (bpy.types.Material, bpy.types.World, bpy.types.Light, bpy.types.Texture,
+                  bpy.types.NodeTree, bpy.types.Image)
 
 
 def image_version(name):
@@ -404,6 +407,9 @@ def _on_depsgraph_edit(*args):
             if isinstance(u.id, bpy.types.Image):   # Texture Paint strokes – Blender's view or the Qt one
                 n = u.id.name
                 image_versions[n] = image_versions.get(n, 0) + 1
+            if isinstance(u.id, _SHADING_TYPES):    # material previews (Properties) render again
+                global shading_version
+                shading_version += 1
     except Exception:
         pass
     if _quiet:

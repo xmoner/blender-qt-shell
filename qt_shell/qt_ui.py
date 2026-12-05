@@ -17,7 +17,7 @@ ICON_GLYPHS = {
     "FILE_REFRESH": "↻", "DECORATE_ANIMATE": "◆", "KEY_HLT": "◆", "ZOOM_IN": "+", "ZOOM_OUT": "−",
     "SORTALPHA": "AZ", "UV": "UV", "MATERIAL": "●", "DOT": "·",
 }
-SILENT_UNSUPPORTED = {"template_preview", "template_header", "template_icon", "introspect",
+SILENT_UNSUPPORTED = {"template_header", "template_icon", "introspect",
                       "template_running_jobs", "template_reports_banner", "template_input_status",
                       "template_status_info"}
 
@@ -116,6 +116,221 @@ class TemplateListBinding(rw.Binding):
         except Exception:
             pass
         w.blockSignals(False)
+
+
+# ---------------------------------------------------------------- template_preview (Properties → Preview)
+_preview_done = {}   # ID pointer → bridge.shading_version its preview was last rendered for
+
+
+class _PreviewView(QtWidgets.QWidget):
+    """The rendered preview, scaled to the panel like Blender's preview area."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.image = None
+        h = int(200 * getattr(theme, "ui_scale", 1.0))
+        self.setMinimumHeight(h)
+        self.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+        self.setFixedHeight(h)
+
+    on_show = None
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        if self.on_show is not None:          # a closed Preview panel was opened
+            QtCore.QTimer.singleShot(0, self.on_show)
+
+    def paintEvent(self, _ev):
+        p = QtGui.QPainter(self)
+        r = self.rect()
+        p.fillRect(r, QtGui.QColor("#232323"))
+        p.setPen(QtGui.QColor("#3a3a3a"))
+        p.drawRect(r.adjusted(0, 0, -1, -1))
+        if self.image is not None and not self.image.isNull():
+            side = min(r.width(), r.height()) - 4
+            img = self.image.scaled(side, side, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation)
+            p.drawImage(r.center().x() - img.width() // 2, r.center().y() - img.height() // 2, img)
+        else:
+            p.setPen(QtGui.QColor("#808080"))
+            p.drawText(r, QtCore.Qt.AlignCenter, tr("Rendering preview…"))
+        p.end()
+
+
+class PreviewBinding(rw.Binding):
+    """Blender's template_preview: the material / world / light / texture preview rendered by Blender
+    (`ID.asset_generate_preview()`, the same job as Blender's previews – it follows `preview_render_type`)
+    and, for materials, the preview type buttons and the World toggle on the right. The preview renders
+    again after a change of any material / world / light / node tree (bridge.shading_version)."""
+
+    def __init__(self, idb, show_buttons=True, on_change=None):
+        super().__init__(idb, None, on_change)
+        self.ptr = idb.as_pointer()
+        self._img_key = None
+        self._polls = self._stable = 0
+        self._changed = False
+        w = QtWidgets.QWidget()
+        lay = QtWidgets.QHBoxLayout(w)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(2)
+        self.view = _PreviewView(w)
+        self.view.on_show = self._shown
+        lay.addWidget(self.view, 1)
+        self.type_buttons = {}
+        self.world_btn = None
+        if show_buttons and isinstance(idb, bpy.types.Material):
+            col = QtWidgets.QVBoxLayout()
+            col.setSpacing(1)
+            col.setContentsMargins(0, 0, 0, 0)
+            try:
+                items = list(idb.bl_rna.properties["preview_render_type"].enum_items)
+            except Exception:
+                items = []
+            for it in items:
+                b = QtWidgets.QToolButton(w)
+                b.setCheckable(True)
+                b.setAutoRaise(True)
+                if blicons.has(it.icon):
+                    b.setIcon(blicons.icon(it.icon))
+                else:
+                    b.setText(it.name[:2])
+                b.setToolTip(f"{tr(it.name)}\n{it.description}")
+                b.clicked.connect(lambda _=False, v=it.identifier: self._set_type(v))
+                pytips.tag(b, f"{pytips.prop_text(idb, 'preview_render_type')} = {it.identifier!r}")
+                col.addWidget(b)
+                self.type_buttons[it.identifier] = b
+            col.addSpacing(6)
+            if hasattr(idb, "use_preview_world"):
+                b = QtWidgets.QToolButton(w)
+                b.setCheckable(True)
+                b.setAutoRaise(True)
+                if blicons.has("WORLD"):
+                    b.setIcon(blicons.icon("WORLD"))
+                else:
+                    b.setText("W")
+                b.setToolTip(tr("World") + "\nUse the current world background to light the preview render")
+                b.clicked.connect(lambda checked=False: self._set_world(checked))
+                pytips.tag(b, f"{pytips.prop_text(idb, 'use_preview_world')} = True")
+                col.addWidget(b)
+                self.world_btn = b
+            col.addStretch(1)
+            lay.addLayout(col)
+        self.widget = w
+        self.timer = QtCore.QTimer(w)
+        self.timer.setInterval(250)
+        self.timer.timeout.connect(self._poll)
+        self.debounce = QtCore.QTimer(w)
+        self.debounce.setSingleShot(True)
+        self.debounce.setInterval(300)
+        self.debounce.timeout.connect(self.generate)
+        self._load_image()
+        self.refresh()
+
+    # --- data
+    def _id(self):
+        return self.data
+
+    def _shown(self):
+        try:
+            if self.widget_ok() and self.data_ok():
+                self._load_image()
+                self.refresh()
+        except Exception:
+            pass
+
+    def _set_type(self, value):
+        try:
+            self._id().preview_render_type = value
+            bridge_undo("Preview Type")
+        except Exception:
+            pass
+        self.refresh()
+        self.debounce.start()       # one render (the change also reaches refresh through the depsgraph)
+
+    def _set_world(self, on):
+        try:
+            self._id().use_preview_world = bool(on)
+            bridge_undo("Preview World")
+        except Exception:
+            pass
+        self.refresh()
+        self.debounce.start()       # one render (the change also reaches refresh through the depsgraph)
+
+    def generate(self):
+        """Asks Blender to render the preview again (a background job, ~1 s); polled until it changes."""
+        if not self.widget_ok() or not self.data_ok():
+            return
+        from . import bridge
+        try:
+            self._id().asset_generate_preview()
+        except Exception:
+            return
+        _preview_done[self.ptr] = bridge.shading_version
+        self._polls = 0
+        self._stable = 0
+        self._changed = False
+        self.timer.start()
+
+    def _poll(self):
+        if not self.widget_ok() or not self.data_ok():
+            self.timer.stop()
+            return
+        self._polls += 1
+        if self._load_image():
+            self._stable = 0
+        else:
+            self._stable += 1
+        # the job takes about a second: stop 1 s after the picture changed, or after 10 s
+        if self._polls > 40 or (self._changed and self._stable >= 4):
+            self.timer.stop()
+
+    def _load_image(self):
+        """Reads Blender's preview into the view; True when the picture changed."""
+        try:
+            pv = self._id().preview
+            if pv is None:
+                return False
+            w, h = pv.image_size
+            if not w or not h:
+                return False
+            try:
+                import numpy as np
+                buf = np.empty(w * h, dtype=np.int32)
+                pv.image_pixels.foreach_get(buf)
+                data = buf.tobytes()
+            except Exception:
+                import array
+                data = array.array("i", pv.image_pixels[:]).tobytes()
+        except Exception:
+            return False
+        key = hash(data)
+        if key == self._img_key:
+            return False
+        self._changed = self._img_key is not None or self._changed
+        self._img_key = key
+        img = QtGui.QImage(data, w, h, w * 4, QtGui.QImage.Format_RGBA8888).mirrored(False, True).copy()
+        self.view.image = img
+        self.view.update()
+        return True
+
+    def refresh(self):
+        idb = self._id()          # ReferenceError when the ID is gone → the page rebuilds
+        if not self.widget_ok():
+            return
+        cur = getattr(idb, "preview_render_type", None)
+        for v, b in self.type_buttons.items():
+            b.blockSignals(True)
+            b.setChecked(v == cur)
+            b.blockSignals(False)
+        if self.world_btn is not None:
+            self.world_btn.blockSignals(True)
+            self.world_btn.setChecked(bool(getattr(idb, "use_preview_world", False)))
+            self.world_btn.blockSignals(False)
+        if not self.view.isVisible():     # closed panel / other tab: render when shown (_shown)
+            return
+        from . import bridge
+        pv = idb.preview
+        if pv is None or not pv.image_size[0] or _preview_done.get(self.ptr) != bridge.shading_version:
+            self.debounce.start()       # (re)starts: renders once the edits pause for a moment
 
 
 class TemplateIDBinding(rw.Binding):
@@ -474,6 +689,10 @@ class Builder:
             w = b.widget
             if a.get("text"):
                 w = rw.labeled_row(a["text"], w, f.get("use_property_split", False))
+        elif k == "preview":
+            b = PreviewBinding(a["id"], a.get("show_buttons", True), self.on_change)
+            self.bindings.append(b)
+            w = b.widget
         elif k == "node_view":
             w = self._node_view(a["ntree"], a["node"], a["socket"])
         elif k == "struct":
