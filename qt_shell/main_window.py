@@ -1661,12 +1661,15 @@ class MainWindow(QtWidgets.QMainWindow):
         lay.addWidget(bb)
         if "objects" in cats:
             combo.setCurrentIndex(combo.findData("objects"))
-        if combo.count():
+        if combo.count() and lst.count() == 0:      # setCurrentIndex above may have filled it already
             lst.addItems(cats[combo.currentData()])
         if dlg.exec() != QtWidgets.QDialog.Accepted:
             return
         attr = combo.currentData()
-        names = [i.text() for i in lst.selectedItems()]
+        # every name once: the list used to hold each object twice, and duplicate names in data_to make
+        # Blender's BKE_blendfile_append crash (access violation in BLI_strncpy) – Select All + Append
+        # closed Blender
+        names = list(dict.fromkeys(i.text() for i in lst.selectedItems()))
         if not names:
             return
         try:
