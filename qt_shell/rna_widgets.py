@@ -73,6 +73,23 @@ def _valid_enum_values(data, prop_id):
     return None
 
 
+# enums whose items come from an item function with values the RNA's static list lacks
+_DYNAMIC_ENUMS = {"engine"}
+
+
+def _valid_enum_order(data, prop_id):
+    """The identifiers Blender accepts, in Blender's order (from the error of an invalid value), or []."""
+    try:
+        setattr(data, prop_id, "__qtshell_invalid__")
+    except TypeError as ex:
+        m = _ENUM_ERR.search(str(ex))
+        if m:
+            return re.findall(r"'([^']*)'", m.group(1))
+    except Exception:
+        pass
+    return []
+
+
 def enum_items(data, prop_id):
     """[(identifier, name, description)] – also for dynamic enums."""
     p = rna_prop(data, prop_id)
@@ -86,6 +103,23 @@ def enum_items(data, prop_id):
         ok = _valid_enum_values(data, prop_id)
         if ok:
             items = [it for it in items if it[0] in ok] or items
+    elif items and not p.is_enum_flag and getattr(p, "identifier", "") in _DYNAMIC_ENUMS:
+        # an item function adds values the RNA doesn't list: Render Engine lists only EEVEE, but Blender offers
+        # every registered engine (EEVEE, Workbench, Cycles, add-on engines) – take Blender's list
+        valid = _valid_enum_order(data, prop_id)
+        if valid:
+            known = {it[0]: it for it in items}
+            out = []
+            for ident in valid:
+                if ident in known:
+                    out.append(known[ident])
+                    continue
+                try:
+                    name = bpy.types.UILayout.enum_item_name(data, prop_id, ident)
+                except Exception:
+                    name = ""
+                out.append((ident, tr(name) or ident.replace("BLENDER_", "").replace("_", " ").title(), ""))
+            items = out
     if items:
         return items
     # dynamic enum: read the valid values from the error message
