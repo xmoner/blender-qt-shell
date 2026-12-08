@@ -153,6 +153,8 @@ def read_attribute(attr, size):
     prop, n, ptype = _rna_elem_prop(attr)
     if prop is None or size == 0:
         return None, prop, n
+    if len(attr.data) != size:          # no data (an Edit Mode wrapper mesh) – nothing to show
+        return None, prop, n
     if ptype == "STRING":
         return [d.value for d in attr.data], prop, 1
     dtype = {"FLOAT": np.float32, "INT": np.int32, "BOOLEAN": bool}.get(ptype, np.float32)
@@ -204,6 +206,25 @@ def _scratch_mesh():
     return me
 
 
+def _evaluated_edit_mesh(ob, dg, gs):
+    """(mesh, cleanup) – the evaluated mesh of an object in Edit Mode as real mesh data
+    (Object.to_mesh of the evaluated object; cleanup = to_mesh_clear)."""
+    try:
+        ev = ob.evaluated_get(dg)
+        bridge.mute_empty_updates(0.5)
+        me = ev.to_mesh(preserve_all_data_layers=True, depsgraph=dg)
+    except Exception:
+        bridge.log(f"Spreadsheet: {traceback.format_exc()}", "WARNING")
+        return None, (lambda gs=gs: None)
+
+    def cleanup(ev=ev, gs=gs):
+        try:
+            ev.to_mesh_clear()
+        except Exception:
+            pass
+    return me, cleanup
+
+
 def geometry_components(ob, evaluated):
     """(cleanup, [(component, data)]) of an object – evaluated: the GeometrySet's parts (they live while the
     set does – call cleanup() after reading), original: the object's own data. In Edit Mode the mesh's
@@ -218,15 +239,21 @@ def geometry_components(ob, evaluated):
             gs = ob.evaluated_get(dg).evaluated_geometry()
         except Exception:
             return _noop, []
+        cleanup = (lambda gs=gs: None)
         for comp, getter in (("MESH", lambda: gs.mesh), ("CURVES", lambda: gs.curves),
                              ("POINTCLOUD", lambda: gs.pointcloud), ("INSTANCES", gs.instances_pointcloud)):
             try:
                 d = getter()
             except Exception:
                 d = None
+            if d is not None and comp == "MESH" and ob.type == "MESH" and ob.mode == "EDIT" \
+                    and getattr(d, "is_editmode", False):
+                # in Edit Mode the evaluated mesh is a wrapper of the edit BMesh: its attributes have no data
+                # (reading them fails: "sequence length mismatch … needed 0") – build a real evaluated mesh
+                d, cleanup = _evaluated_edit_mesh(ob, dg, gs)
             if d is not None:
                 out.append((comp, d))
-        return (lambda gs=gs: None), out
+        return cleanup, out
     data = getattr(ob, "data", None)
     if ob.type == "MESH" and data is not None:
         if ob.mode == "EDIT":
