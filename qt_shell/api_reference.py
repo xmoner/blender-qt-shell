@@ -26,6 +26,7 @@ GROUPS = [
     ("outliner", "Outliner"),
     ("graph", "Graph editor"),
     ("dope", "Dope Sheet"),
+    ("sdk", "Set Driven Key"),
     ("uv", "UV editor"),
     ("render", "Render View"),
     ("player", "Animation Player"),
@@ -1100,6 +1101,91 @@ C("dopesheet.DopeSheet.frame_all", "dope", "frame_all()", "None",
 
 C("dopesheet.DopeSheet.frame_selected", "dope", "frame_selected()", "None",
   "Fits the selected keys into the view.", example=DS + "ds.frame_selected()")
+
+# =========================================================================================== set driven key
+SDK = '''import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+sdk = qt_shell.api.set_driven_key()
+sdk.load_driver("Ctrl"); sdk.set_driver_attribute("Translate Z")
+sdk.load_driven(["Door"]); sdk.set_driven_attributes(["Rotate Z"])
+sdk.key()                                       # Ctrl Z 0 → Door rotation 0
+ctrl.location.z = 1; door.rotation_euler.z = 1.57
+sdk.key()                                       # Ctrl Z 1 → Door rotation 90°
+'''
+
+C("api.set_driven_key", "sdk", "set_driven_key(show=True)", "SetDrivenKey or None",
+  "Maya's Set Driven Key window on Blender's drivers (Window → Set Driven Key…, Timeline → Keying): a driver "
+  "attribute drives the chosen attributes of the driven objects / bones through a keyed driver curve. show=True "
+  "opens it; show=False returns it only when it exists.",
+  [("show", "bool", "Open (raise) the window.")],
+  example="import qt_shell\n\nsdk = qt_shell.api.set_driven_key()\nsdk.close()")
+
+C("setdrivenkey.SetDrivenKey.load_driver", "sdk", "load_driver(ob_name=None, bone=None)", "Item or None",
+  "The driver: an object (or a bone of an armature) by name, else the active object – in Pose Mode the active bone.",
+  [("ob_name", "str or None", "Object name."), ("bone", "str or None", "Pose bone name.")],
+  example=SDK + "sdk.load_driver()")
+
+C("setdrivenkey.SetDrivenKey.set_driver_attribute", "sdk", "set_driver_attribute(label)", "bool",
+  "Picks the driver attribute by its label as shown in the window.",
+  [("label", "str", '"Translate X" … "Scale Z", a custom property name, "Shape: <name>", "Light Power", '
+    '"Focal Length".')],
+  example=SDK + 'sdk.set_driver_attribute("Translate X")')
+
+C("setdrivenkey.SetDrivenKey.load_driven", "sdk", "load_driven(names=None, add=False)", "list",
+  "The driven objects / bones: names or (object, bone) pairs, else the selection (the driver is left out).",
+  [("names", "list or None", 'e.g. ["Door"] or [("Rig", "finger.01")].'), ("add", "bool", "Keep the ones loaded "
+    "before.")],
+  example=SDK + 'sdk.load_driven(["Door"], add=True)')
+
+C("setdrivenkey.SetDrivenKey.set_driven_attributes", "sdk", "set_driven_attributes(labels)", "int",
+  "Picks the driven attributes by their labels; returns how many were found.",
+  [("labels", "list of str", 'e.g. ["Rotate Z", "Scale X"].')],
+  example=SDK + 'sdk.set_driven_attributes(["Rotate Z", "Translate X"])')
+
+C("setdrivenkey.SetDrivenKey.key", "sdk", "key()", "int",
+  "Maya's Key button: keys every picked driven attribute at the driver's current value (creates the drivers). "
+  "Returns the number of keys.",
+  example=SDK + "ctrl.location.z = 2; door.rotation_euler.z = 3.14\nsdk.key()")
+
+C("setdrivenkey.SetDrivenKey.keys", "sdk", "keys()", "list of (float, float)",
+  "The keys of the first picked driven attribute: (driver value, driven value) in Blender units (radians).",
+  example=SDK + "print(sdk.keys())")
+
+C("setdrivenkey.SetDrivenKey.set_mode", "sdk", "set_mode(mode)", "None",
+  "POSE pauses the drivers of the loaded driven attributes so they can be posed; PREVIEW turns them on.",
+  [("mode", "str", "POSE or PREVIEW.")],
+  example=SDK + 'sdk.set_mode("PREVIEW")\nctrl.location.z = 0.5\nsdk.set_mode("POSE")')
+
+C("setdrivenkey.SetDrivenKey.set_tangents", "sdk", "set_tangents(tangent)", "None",
+  "Tangents of new keys.",
+  [("tangent", "str", "SPLINE, LINEAR, FLAT or STEPPED.")],
+  example=SDK + 'sdk.set_tangents("LINEAR")')
+
+C("setdrivenkey.SetDrivenKey.set_infinity", "sdk", "set_infinity(mode)", "None",
+  "Before the first / after the last key (Maya's Pre / Post Infinity) – for new keys and the picked attributes.",
+  [("mode", "str", "CONSTANT or LINEAR.")],
+  example=SDK + 'sdk.set_infinity("LINEAR")')
+
+C("setdrivenkey.SetDrivenKey.go_to_key", "sdk", "go_to_key(index)", "bool",
+  "Moves the driver to a key's driver value (in Pose mode the driven too).",
+  [("index", "int", "Key index.")],
+  example=SDK + "sdk.go_to_key(0)")
+
+C("setdrivenkey.SetDrivenKey.delete_key", "sdk", "delete_key(index=None)", "bool",
+  "Deletes a key of the first picked driven attribute's curve (default: the key selected in the table).",
+  [("index", "int or None", "Key index.")],
+  example=SDK + "sdk.delete_key(1)")
+
+C("setdrivenkey.SetDrivenKey.remove_drivers", "sdk", "remove_drivers()", "int",
+  "Removes the drivers of the picked driven attributes; they keep their current value.",
+  example=SDK + "sdk.remove_drivers()")
+
+C("setdrivenkey.SetDrivenKey.select_in_scene", "sdk", 'select_in_scene(which="driver")', "None",
+  "Selects the driver or the driven objects / bones.",
+  [("which", "str", "driver or driven.")],
+  example=SDK + 'sdk.select_in_scene("driven")')
 
 # =========================================================================================== UV editor
 UV = '''import bpy, qt_shell

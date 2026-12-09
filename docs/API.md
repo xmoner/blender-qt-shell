@@ -857,6 +857,21 @@ ds.copy_keys(); ds.paste_keys() # paste at the current frame
 
 Operations work on the selected keys – Blender's own key selection, so the Graph editor shows the same keys selected.
 
+## Set Driven Key from a script
+
+`qt_shell.api.set_driven_key()` opens Maya's Set Driven Key window (Blender drivers underneath):
+
+```python
+import qt_shell
+sdk = qt_shell.api.set_driven_key()
+sdk.load_driver("Ctrl"); sdk.set_driver_attribute("Translate Z")
+sdk.load_driven(["Door"]); sdk.set_driven_attributes(["Rotate Z"])
+sdk.key()                      # pose 1
+# … move Ctrl and pose Door …
+sdk.key()                      # pose 2
+sdk.set_mode("PREVIEW")        # the drivers work; POSE pauses them so the driven can be posed
+```
+
 ## UV editor from a script
 
 `qt_shell.api.uv_editor()` (API 1.7) returns the UV editor of the Qt Shell window (None when Qt Shell is closed).
@@ -978,7 +993,7 @@ image_editor.ensure_compositor()      # compositor nodes (Render Layers → Grou
 
 Every command of the API on its own, like Maya's command documentation: synopsis, return value, description, parameters and an example you can paste into the **Console** or the **Text editor**. The same text appears in the Text editor's **Quick Help** (F1 on a name). The examples use `C:/out/…` and `C:/clips/…` for files – change the paths to yours. Every example marked ✔ is run by an automatic test in Blender 5.2.
 
-[Window and status bar](#15-window-and-status-bar) · [Docks (panels)](#15-docks-panels) · [Menu items and shortcuts](#15-menu-items-and-shortcuts) · [3D views](#15-3d-views) · [Viewport layout](#15-viewport-layout) · [Overlays](#15-overlays) · [Events](#15-events) · [Ownership and cleanup](#15-ownership-and-cleanup) · [Toolbar tools and operators](#15-toolbar-tools-and-operators) · [Scripts (qt_shell.scripts)](#15-scripts-qt_shellscripts) · [Shelf files (qt_shell.shelf)](#15-shelf-files-qt_shellshelf) · [Timeline](#15-timeline) · [Outliner](#15-outliner) · [Graph editor](#15-graph-editor) · [Dope Sheet](#15-dope-sheet) · [UV editor](#15-uv-editor) · [Render View](#15-render-view) · [Animation Player](#15-animation-player) · [Image editor](#15-image-editor) · [Video Sequencer](#15-video-sequencer) · [Spreadsheet](#15-spreadsheet) · [Blue Pencil, burn-in and annotations](#15-blue-pencil-burn-in-and-annotations) · [Updates](#15-updates)
+[Window and status bar](#15-window-and-status-bar) · [Docks (panels)](#15-docks-panels) · [Menu items and shortcuts](#15-menu-items-and-shortcuts) · [3D views](#15-3d-views) · [Viewport layout](#15-viewport-layout) · [Overlays](#15-overlays) · [Events](#15-events) · [Ownership and cleanup](#15-ownership-and-cleanup) · [Toolbar tools and operators](#15-toolbar-tools-and-operators) · [Scripts (qt_shell.scripts)](#15-scripts-qt_shellscripts) · [Shelf files (qt_shell.shelf)](#15-shelf-files-qt_shellshelf) · [Timeline](#15-timeline) · [Outliner](#15-outliner) · [Graph editor](#15-graph-editor) · [Dope Sheet](#15-dope-sheet) · [Set Driven Key](#15-set-driven-key) · [UV editor](#15-uv-editor) · [Render View](#15-render-view) · [Animation Player](#15-animation-player) · [Image editor](#15-image-editor) · [Video Sequencer](#15-video-sequencer) · [Spreadsheet](#15-spreadsheet) · [Blue Pencil, burn-in and annotations](#15-blue-pencil-burn-in-and-annotations) · [Updates](#15-updates)
 
 ### 15 Window and status bar
 
@@ -3814,6 +3829,391 @@ for f, z in ((1, 0), (12, 3), (24, 0)):
 ds = qt_shell.api.dope_sheet()
 ds.refresh()
 ds.frame_selected()
+```
+
+### 15 Set Driven Key
+
+The methods below belong to the object you get with `sdk = qt_shell.api.set_driven_key()`.
+
+| Command | Description |
+|---|---|
+| [`set_driven_key`](#set_driven_key) | Maya's Set Driven Key window on Blender's drivers (Window → Set Driven Key…, Timeline → Keying): a driver attribute drives the chosen attributes of the driven objects / bones through a keyed driver curve. |
+| [`SetDrivenKey.load_driver`](#setdrivenkeyload_driver) | The driver: an object (or a bone of an armature) by name, else the active object – in Pose Mode the active bone. |
+| [`SetDrivenKey.set_driver_attribute`](#setdrivenkeyset_driver_attribute) | Picks the driver attribute by its label as shown in the window. |
+| [`SetDrivenKey.load_driven`](#setdrivenkeyload_driven) | The driven objects / bones: names or (object, bone) pairs, else the selection (the driver is left out). |
+| [`SetDrivenKey.set_driven_attributes`](#setdrivenkeyset_driven_attributes) | Picks the driven attributes by their labels; returns how many were found. |
+| [`SetDrivenKey.key`](#setdrivenkeykey) | Maya's Key button: keys every picked driven attribute at the driver's current value (creates the drivers). |
+| [`SetDrivenKey.keys`](#setdrivenkeykeys) | The keys of the first picked driven attribute: (driver value, driven value) in Blender units (radians). |
+| [`SetDrivenKey.set_mode`](#setdrivenkeyset_mode) | POSE pauses the drivers of the loaded driven attributes so they can be posed; PREVIEW turns them on. |
+| [`SetDrivenKey.set_tangents`](#setdrivenkeyset_tangents) | Tangents of new keys. |
+| [`SetDrivenKey.set_infinity`](#setdrivenkeyset_infinity) | Before the first / after the last key (Maya's Pre / Post Infinity) – for new keys and the picked attributes. |
+| [`SetDrivenKey.go_to_key`](#setdrivenkeygo_to_key) | Moves the driver to a key's driver value (in Pose mode the driven too). |
+| [`SetDrivenKey.delete_key`](#setdrivenkeydelete_key) | Deletes a key of the first picked driven attribute's curve (default: the key selected in the table). |
+| [`SetDrivenKey.remove_drivers`](#setdrivenkeyremove_drivers) | Removes the drivers of the picked driven attributes; they keep their current value. |
+| [`SetDrivenKey.select_in_scene`](#setdrivenkeyselect_in_scene) | Selects the driver or the driven objects / bones. |
+
+#### set_driven_key
+
+**Synopsis:** `qt_shell.api.set_driven_key(show=True)`  
+**Returns:** SetDrivenKey or None
+
+Maya's Set Driven Key window on Blender's drivers (Window → Set Driven Key…, Timeline → Keying): a driver attribute drives the chosen attributes of the driven objects / bones through a keyed driver curve. show=True opens it; show=False returns it only when it exists.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `show` | bool | Open (raise) the window. |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+
+sdk = qt_shell.api.set_driven_key()
+sdk.close()
+```
+
+#### SetDrivenKey.load_driver
+
+**Synopsis:** `SetDrivenKey.load_driver(ob_name=None, bone=None)`  
+**Returns:** Item or None
+
+The driver: an object (or a bone of an armature) by name, else the active object – in Pose Mode the active bone.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `ob_name` | str or None | Object name. |
+| `bone` | str or None | Pose bone name. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+sdk = qt_shell.api.set_driven_key()
+sdk.load_driver("Ctrl"); sdk.set_driver_attribute("Translate Z")
+sdk.load_driven(["Door"]); sdk.set_driven_attributes(["Rotate Z"])
+sdk.key()                                       # Ctrl Z 0 → Door rotation 0
+ctrl.location.z = 1; door.rotation_euler.z = 1.57
+sdk.key()                                       # Ctrl Z 1 → Door rotation 90°
+sdk.load_driver()
+```
+
+#### SetDrivenKey.set_driver_attribute
+
+**Synopsis:** `SetDrivenKey.set_driver_attribute(label)`  
+**Returns:** bool
+
+Picks the driver attribute by its label as shown in the window.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `label` | str | "Translate X" … "Scale Z", a custom property name, "Shape: <name>", "Light Power", "Focal Length". |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+sdk = qt_shell.api.set_driven_key()
+sdk.load_driver("Ctrl"); sdk.set_driver_attribute("Translate Z")
+sdk.load_driven(["Door"]); sdk.set_driven_attributes(["Rotate Z"])
+sdk.key()                                       # Ctrl Z 0 → Door rotation 0
+ctrl.location.z = 1; door.rotation_euler.z = 1.57
+sdk.key()                                       # Ctrl Z 1 → Door rotation 90°
+sdk.set_driver_attribute("Translate X")
+```
+
+#### SetDrivenKey.load_driven
+
+**Synopsis:** `SetDrivenKey.load_driven(names=None, add=False)`  
+**Returns:** list
+
+The driven objects / bones: names or (object, bone) pairs, else the selection (the driver is left out).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `names` | list or None | e.g. ["Door"] or [("Rig", "finger.01")]. |
+| `add` | bool | Keep the ones loaded before. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+sdk = qt_shell.api.set_driven_key()
+sdk.load_driver("Ctrl"); sdk.set_driver_attribute("Translate Z")
+sdk.load_driven(["Door"]); sdk.set_driven_attributes(["Rotate Z"])
+sdk.key()                                       # Ctrl Z 0 → Door rotation 0
+ctrl.location.z = 1; door.rotation_euler.z = 1.57
+sdk.key()                                       # Ctrl Z 1 → Door rotation 90°
+sdk.load_driven(["Door"], add=True)
+```
+
+#### SetDrivenKey.set_driven_attributes
+
+**Synopsis:** `SetDrivenKey.set_driven_attributes(labels)`  
+**Returns:** int
+
+Picks the driven attributes by their labels; returns how many were found.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `labels` | list of str | e.g. ["Rotate Z", "Scale X"]. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+sdk = qt_shell.api.set_driven_key()
+sdk.load_driver("Ctrl"); sdk.set_driver_attribute("Translate Z")
+sdk.load_driven(["Door"]); sdk.set_driven_attributes(["Rotate Z"])
+sdk.key()                                       # Ctrl Z 0 → Door rotation 0
+ctrl.location.z = 1; door.rotation_euler.z = 1.57
+sdk.key()                                       # Ctrl Z 1 → Door rotation 90°
+sdk.set_driven_attributes(["Rotate Z", "Translate X"])
+```
+
+#### SetDrivenKey.key
+
+**Synopsis:** `SetDrivenKey.key()`  
+**Returns:** int
+
+Maya's Key button: keys every picked driven attribute at the driver's current value (creates the drivers). Returns the number of keys.
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+sdk = qt_shell.api.set_driven_key()
+sdk.load_driver("Ctrl"); sdk.set_driver_attribute("Translate Z")
+sdk.load_driven(["Door"]); sdk.set_driven_attributes(["Rotate Z"])
+sdk.key()                                       # Ctrl Z 0 → Door rotation 0
+ctrl.location.z = 1; door.rotation_euler.z = 1.57
+sdk.key()                                       # Ctrl Z 1 → Door rotation 90°
+ctrl.location.z = 2; door.rotation_euler.z = 3.14
+sdk.key()
+```
+
+#### SetDrivenKey.keys
+
+**Synopsis:** `SetDrivenKey.keys()`  
+**Returns:** list of (float, float)
+
+The keys of the first picked driven attribute: (driver value, driven value) in Blender units (radians).
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+sdk = qt_shell.api.set_driven_key()
+sdk.load_driver("Ctrl"); sdk.set_driver_attribute("Translate Z")
+sdk.load_driven(["Door"]); sdk.set_driven_attributes(["Rotate Z"])
+sdk.key()                                       # Ctrl Z 0 → Door rotation 0
+ctrl.location.z = 1; door.rotation_euler.z = 1.57
+sdk.key()                                       # Ctrl Z 1 → Door rotation 90°
+print(sdk.keys())
+```
+
+#### SetDrivenKey.set_mode
+
+**Synopsis:** `SetDrivenKey.set_mode(mode)`  
+**Returns:** None
+
+POSE pauses the drivers of the loaded driven attributes so they can be posed; PREVIEW turns them on.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `mode` | str | POSE or PREVIEW. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+sdk = qt_shell.api.set_driven_key()
+sdk.load_driver("Ctrl"); sdk.set_driver_attribute("Translate Z")
+sdk.load_driven(["Door"]); sdk.set_driven_attributes(["Rotate Z"])
+sdk.key()                                       # Ctrl Z 0 → Door rotation 0
+ctrl.location.z = 1; door.rotation_euler.z = 1.57
+sdk.key()                                       # Ctrl Z 1 → Door rotation 90°
+sdk.set_mode("PREVIEW")
+ctrl.location.z = 0.5
+sdk.set_mode("POSE")
+```
+
+#### SetDrivenKey.set_tangents
+
+**Synopsis:** `SetDrivenKey.set_tangents(tangent)`  
+**Returns:** None
+
+Tangents of new keys.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `tangent` | str | SPLINE, LINEAR, FLAT or STEPPED. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+sdk = qt_shell.api.set_driven_key()
+sdk.load_driver("Ctrl"); sdk.set_driver_attribute("Translate Z")
+sdk.load_driven(["Door"]); sdk.set_driven_attributes(["Rotate Z"])
+sdk.key()                                       # Ctrl Z 0 → Door rotation 0
+ctrl.location.z = 1; door.rotation_euler.z = 1.57
+sdk.key()                                       # Ctrl Z 1 → Door rotation 90°
+sdk.set_tangents("LINEAR")
+```
+
+#### SetDrivenKey.set_infinity
+
+**Synopsis:** `SetDrivenKey.set_infinity(mode)`  
+**Returns:** None
+
+Before the first / after the last key (Maya's Pre / Post Infinity) – for new keys and the picked attributes.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `mode` | str | CONSTANT or LINEAR. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+sdk = qt_shell.api.set_driven_key()
+sdk.load_driver("Ctrl"); sdk.set_driver_attribute("Translate Z")
+sdk.load_driven(["Door"]); sdk.set_driven_attributes(["Rotate Z"])
+sdk.key()                                       # Ctrl Z 0 → Door rotation 0
+ctrl.location.z = 1; door.rotation_euler.z = 1.57
+sdk.key()                                       # Ctrl Z 1 → Door rotation 90°
+sdk.set_infinity("LINEAR")
+```
+
+#### SetDrivenKey.go_to_key
+
+**Synopsis:** `SetDrivenKey.go_to_key(index)`  
+**Returns:** bool
+
+Moves the driver to a key's driver value (in Pose mode the driven too).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `index` | int | Key index. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+sdk = qt_shell.api.set_driven_key()
+sdk.load_driver("Ctrl"); sdk.set_driver_attribute("Translate Z")
+sdk.load_driven(["Door"]); sdk.set_driven_attributes(["Rotate Z"])
+sdk.key()                                       # Ctrl Z 0 → Door rotation 0
+ctrl.location.z = 1; door.rotation_euler.z = 1.57
+sdk.key()                                       # Ctrl Z 1 → Door rotation 90°
+sdk.go_to_key(0)
+```
+
+#### SetDrivenKey.delete_key
+
+**Synopsis:** `SetDrivenKey.delete_key(index=None)`  
+**Returns:** bool
+
+Deletes a key of the first picked driven attribute's curve (default: the key selected in the table).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `index` | int or None | Key index. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+sdk = qt_shell.api.set_driven_key()
+sdk.load_driver("Ctrl"); sdk.set_driver_attribute("Translate Z")
+sdk.load_driven(["Door"]); sdk.set_driven_attributes(["Rotate Z"])
+sdk.key()                                       # Ctrl Z 0 → Door rotation 0
+ctrl.location.z = 1; door.rotation_euler.z = 1.57
+sdk.key()                                       # Ctrl Z 1 → Door rotation 90°
+sdk.delete_key(1)
+```
+
+#### SetDrivenKey.remove_drivers
+
+**Synopsis:** `SetDrivenKey.remove_drivers()`  
+**Returns:** int
+
+Removes the drivers of the picked driven attributes; they keep their current value.
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+sdk = qt_shell.api.set_driven_key()
+sdk.load_driver("Ctrl"); sdk.set_driver_attribute("Translate Z")
+sdk.load_driven(["Door"]); sdk.set_driven_attributes(["Rotate Z"])
+sdk.key()                                       # Ctrl Z 0 → Door rotation 0
+ctrl.location.z = 1; door.rotation_euler.z = 1.57
+sdk.key()                                       # Ctrl Z 1 → Door rotation 90°
+sdk.remove_drivers()
+```
+
+#### SetDrivenKey.select_in_scene
+
+**Synopsis:** `SetDrivenKey.select_in_scene(which="driver")`  
+**Returns:** None
+
+Selects the driver or the driven objects / bones.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `which` | str | driver or driven. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+sdk = qt_shell.api.set_driven_key()
+sdk.load_driver("Ctrl"); sdk.set_driver_attribute("Translate Z")
+sdk.load_driven(["Door"]); sdk.set_driven_attributes(["Rotate Z"])
+sdk.key()                                       # Ctrl Z 0 → Door rotation 0
+ctrl.location.z = 1; door.rotation_euler.z = 1.57
+sdk.key()                                       # Ctrl Z 1 → Door rotation 90°
+sdk.select_in_scene("driven")
 ```
 
 ### 15 UV editor

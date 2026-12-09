@@ -1295,6 +1295,9 @@ class MainWindow(QtWidgets.QMainWindow):
                       lambda: QtCore.QTimer.singleShot(0, shell_app.stop))
         win.addAction("Reset Window Layout", self._reset_layout)
         win.addAction("Interface Size…", self._interface_size)
+        win.addSeparator()
+        sdk_act = win.addAction("Set Driven Key…", lambda: self.show_set_driven_key())
+        sdk_act.setToolTip("Maya's Set Driven Key: a driver attribute drives other attributes (Blender drivers)")
         help_menu = blender_menu("Help", "TOPBAR_MT_help")
         # Help → Search (like Maya): finds menu items, buttons, tabs and operators – after the menu is filled
         help_menu.aboutToShow.connect(lambda m=help_menu: self._extend_help_menu(m))
@@ -1318,6 +1321,7 @@ class MainWindow(QtWidgets.QMainWindow):
         sc("window.redo", self.redo)
         sc("window.search", self.search)
         sc("window.find_all", lambda: self.find_all())
+        sc("window.set_driven_key", lambda: self.show_set_driven_key())
         sc("window.render", lambda: self.render_image(False))
         sc("window.render_anim", lambda: self.render_image(True))
         # Esc cancels a running render; enabled only while rendering, so Esc keeps its other uses
@@ -2219,6 +2223,11 @@ class MainWindow(QtWidgets.QMainWindow):
             updates.auto_check(self)
         except Exception as ex:
             bridge.log(f"Update check: {ex}", "WARNING")
+
+    def show_set_driven_key(self):
+        """Key → Set Driven Key… (Maya): the Set Driven Key window on Blender's drivers."""
+        from . import setdrivenkey
+        return setdrivenkey.show(self)
 
     def find_all(self, text=""):
         """Help → Search: menu items, buttons, tabs and operators of the whole window."""

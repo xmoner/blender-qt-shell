@@ -761,6 +761,7 @@ class Outliner(QtWidgets.QWidget):
         scene = ctx.scene
         vl = ctx.view_layer
         self._lcs = {}
+        self._lcs_gen = bridge.Flags.reload_count
 
         def walk(lc):
             self._lcs[lc.collection.name] = lc
@@ -954,12 +955,17 @@ class Outliner(QtWidgets.QWidget):
 
     # ------------------------------------------------------------ restriction state
     def _lc(self, name):
+        # an undo / redo / file load frees the LayerCollections kept here – reading one then reads freed memory
+        # (UnicodeDecodeError on .name, or a crash): drop the cache when the data was reloaded
+        if getattr(self, "_lcs_gen", None) != bridge.Flags.reload_count:
+            self._lcs = {}
+            self._lcs_gen = bridge.Flags.reload_count
         lc = self._lcs.get(name)
         if lc is not None:
             try:
                 lc.name
                 return lc
-            except ReferenceError:
+            except (ReferenceError, UnicodeDecodeError):
                 pass
 
         def find(l):

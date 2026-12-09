@@ -36,7 +36,7 @@ __all__ = [
     "view_matrix", "projection_matrix", "project", "viewport_size",
     "viewport_layout", "set_viewport_layout", "viewports", "status_history",
     "add_overlay", "remove_overlay", "on", "off", "EVENTS",
-    "owner", "current_owner", "cleanup", "owned", "outliner", "graph_editor", "dope_sheet", "render_view",
+    "owner", "current_owner", "cleanup", "owned", "outliner", "graph_editor", "dope_sheet", "set_driven_key", "render_view",
     "active_tool", "set_tool", "TOOLS", "timeline", "image_editor", "check_for_updates", "latest_release",
 ]
 
@@ -249,6 +249,25 @@ def dope_sheet():
     Operations work on the selected keys (Blender's own key selection – the Graph editor shows the same)."""
     w = main_window()
     return getattr(w, "dope_sheet", None) if w is not None else None
+
+
+def set_driven_key(show=True):
+    """The Set Driven Key window (Maya's, on Blender's drivers); show=True opens it (None when Qt Shell is closed).
+
+        import qt_shell
+        sdk = qt_shell.api.set_driven_key()
+        sdk.load_driver("Ctrl")                   # or the active object / bone: sdk.load_driver()
+        sdk.set_driver_attribute("Translate Z")
+        sdk.load_driven(["Door"])                 # or the selection: sdk.load_driven()
+        sdk.set_driven_attributes(["Rotate Z"])
+        sdk.key()                                 # key at the current driver / driven values
+        sdk.set_mode("PREVIEW")                   # POSE pauses the drivers so the driven can be posed"""
+    w = main_window()
+    if w is None:
+        return None
+    if show:
+        return w.show_set_driven_key()
+    return getattr(w, "set_driven_key_win", None)
 
 
 def uv_editor():

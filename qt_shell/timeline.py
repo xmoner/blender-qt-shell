@@ -1816,6 +1816,10 @@ class Timeline(QtWidgets.QWidget):
         m.addSeparator()
         sel = m.addMenu("Selected Keys")
         self.fill_key_menu(sel, short=True)
+        m.addSeparator()
+        self._act(m, "Set Driven Key…", lambda: self.window().show_set_driven_key(), "window.set_driven_key",
+                  py="import qt_shell\nqt_shell.api.set_driven_key()",
+                  tip="Maya's Set Driven Key window: a driver attribute drives other attributes (Blender drivers)")
 
     def fill_key_menu(self, m, short=False):
         bar = self.bar

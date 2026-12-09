@@ -19,6 +19,7 @@ HOLDER = {
     "outliner": "ol = qt_shell.api.outliner()",
     "graph": "ge = qt_shell.api.graph_editor()",
     "dope": "ds = qt_shell.api.dope_sheet()",
+    "sdk": "sdk = qt_shell.api.set_driven_key()",
     "uv": "uv = qt_shell.api.uv_editor()  (UVCanvas: uv.canvas)",
     "render": "rv = qt_shell.api.render_view()",
     "player": "player = qt_shell.api.main_window().anim_player",
