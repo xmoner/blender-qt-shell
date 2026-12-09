@@ -640,6 +640,11 @@ TAB_SPECS["Display"] = [("Display As", "display_type", -1), ("Name", "show_name"
 LOCKS = {"location": "lock_location", "rotation": "lock_rotation", "scale": "lock_scale"}
 
 
+# the 3D view's axis colours (gizmo / grid lines) for the X / Y / Z column headers
+AXIS_FG = {" X": QtGui.QBrush(QtGui.QColor("#ff6b7d")), " Y": QtGui.QBrush(QtGui.QColor("#8fdc4a")),
+           " Z": QtGui.QBrush(QtGui.QColor("#5aaaff"))}
+
+
 def _rows_python(row):
     if isinstance(row, bpy.types.PoseBone):
         return f"bpy.data.objects[{_q(row.id_data.name)}].pose.bones[{_q(row.name)}]"
@@ -810,6 +815,12 @@ def _object_column(rows, states, label, prop, idx):
         if custom:
             return f"{base}[{_q(prop[1])}]"
         if prop == "rotation":
+            mode = getattr(rows[r], "rotation_mode", "XYZ") if r < len(rows) else "XYZ"
+            if mode == "QUATERNION":
+                return f"{base}.rotation_quaternion.to_euler()[{idx}]   # radians – the cell shows degrees"
+            if mode == "AXIS_ANGLE":
+                return (f"from mathutils import Quaternion\naa = {base}.rotation_axis_angle\n"
+                        f"Quaternion(aa[1:], aa[0]).to_euler()[{idx}]   # radians – the cell shows degrees")
             return f"{base}.rotation_euler[{idx}]"
         return f"{base}.{prop}[{idx}]" if idx >= 0 else f"{base}.{prop}"
 
@@ -967,8 +978,10 @@ class SheetModel(QtCore.QAbstractTableModel):
                 return col.name
             if role == QtCore.Qt.ToolTipRole:
                 return col.tip
-            if role == QtCore.Qt.ForegroundRole and col.computed:
-                return COMPUTED_FG
+            if role == QtCore.Qt.ForegroundRole:
+                if col.computed:
+                    return COMPUTED_FG
+                return AXIS_FG.get(col.name[-2:])     # X / Y / Z in the 3D view's axis colours
             return None
         if role == QtCore.Qt.DisplayRole:
             if section >= len(self.rowmap):
