@@ -841,6 +841,22 @@ Tangents and infinity apply to the selected keys, or to all shown curves when no
 Blender's own `bpy.ops.graph.*` operators and `bpy.context.space_data.auto_snap` only work inside a Blender
 Graph Editor area – from a script in Qt Shell `space_data` is the 3D view.
 
+## Dope Sheet from a script
+
+`qt_shell.api.dope_sheet()` returns the Dope Sheet of the Qt Shell window (None when Qt Shell is closed):
+
+```python
+import qt_shell
+ds = qt_shell.api.dope_sheet()
+ds.set_only_selected(False)     # every animated object (True: the selected objects / bones)
+ds.select_column(12)            # every key at frame 12 (Alt+click)
+ds.move_keys(4)                 # the selected keys 4 frames later
+ds.set_key_type("BREAKDOWN")    # KEYFRAME, BREAKDOWN, MOVING_HOLD, EXTREME, JITTER, GENERATED
+ds.copy_keys(); ds.paste_keys() # paste at the current frame
+```
+
+Operations work on the selected keys – Blender's own key selection, so the Graph editor shows the same keys selected.
+
 ## UV editor from a script
 
 `qt_shell.api.uv_editor()` (API 1.7) returns the UV editor of the Qt Shell window (None when Qt Shell is closed).
@@ -962,7 +978,7 @@ image_editor.ensure_compositor()      # compositor nodes (Render Layers → Grou
 
 Every command of the API on its own, like Maya's command documentation: synopsis, return value, description, parameters and an example you can paste into the **Console** or the **Text editor**. The same text appears in the Text editor's **Quick Help** (F1 on a name). The examples use `C:/out/…` and `C:/clips/…` for files – change the paths to yours. Every example marked ✔ is run by an automatic test in Blender 5.2.
 
-[Window and status bar](#15-window-and-status-bar) · [Docks (panels)](#15-docks-panels) · [Menu items and shortcuts](#15-menu-items-and-shortcuts) · [3D views](#15-3d-views) · [Viewport layout](#15-viewport-layout) · [Overlays](#15-overlays) · [Events](#15-events) · [Ownership and cleanup](#15-ownership-and-cleanup) · [Toolbar tools and operators](#15-toolbar-tools-and-operators) · [Scripts (qt_shell.scripts)](#15-scripts-qt_shellscripts) · [Shelf files (qt_shell.shelf)](#15-shelf-files-qt_shellshelf) · [Timeline](#15-timeline) · [Outliner](#15-outliner) · [Graph editor](#15-graph-editor) · [UV editor](#15-uv-editor) · [Render View](#15-render-view) · [Animation Player](#15-animation-player) · [Image editor](#15-image-editor) · [Video Sequencer](#15-video-sequencer) · [Spreadsheet](#15-spreadsheet) · [Blue Pencil, burn-in and annotations](#15-blue-pencil-burn-in-and-annotations) · [Updates](#15-updates)
+[Window and status bar](#15-window-and-status-bar) · [Docks (panels)](#15-docks-panels) · [Menu items and shortcuts](#15-menu-items-and-shortcuts) · [3D views](#15-3d-views) · [Viewport layout](#15-viewport-layout) · [Overlays](#15-overlays) · [Events](#15-events) · [Ownership and cleanup](#15-ownership-and-cleanup) · [Toolbar tools and operators](#15-toolbar-tools-and-operators) · [Scripts (qt_shell.scripts)](#15-scripts-qt_shellscripts) · [Shelf files (qt_shell.shelf)](#15-shelf-files-qt_shellshelf) · [Timeline](#15-timeline) · [Outliner](#15-outliner) · [Graph editor](#15-graph-editor) · [Dope Sheet](#15-dope-sheet) · [UV editor](#15-uv-editor) · [Render View](#15-render-view) · [Animation Player](#15-animation-player) · [Image editor](#15-image-editor) · [Video Sequencer](#15-video-sequencer) · [Spreadsheet](#15-spreadsheet) · [Blue Pencil, burn-in and annotations](#15-blue-pencil-burn-in-and-annotations) · [Updates](#15-updates)
 
 ### 15 Window and status bar
 
@@ -3202,6 +3218,602 @@ for f, z in ((1, 0), (12, 3), (24, 0)):
     ob.keyframe_insert("location", index=2, frame=f)
 ge = qt_shell.api.graph_editor()
 ge.frame_selected()
+```
+
+### 15 Dope Sheet
+
+The methods below belong to the object you get with `ds = qt_shell.api.dope_sheet()`.
+
+| Command | Description |
+|---|---|
+| [`dope_sheet`](#dope_sheet) | The Dope Sheet of the Qt Shell window (Window → Dope Sheet, Animation workspace): the keys of the animated channels over time. |
+| [`DopeSheet.refresh`](#dopesheetrefresh) | Reads the channels and keys again (after keys were changed from a script). |
+| [`DopeSheet.set_only_selected`](#dopesheetset_only_selected) | Only the selected objects – in Pose Mode the selected bones (True) – or every animated object of the scene. |
+| [`DopeSheet.set_filter`](#dopesheetset_filter) | Shows only the channels whose name, group / bone or data path contains text (empty: all). |
+| [`DopeSheet.select_all`](#dopesheetselect_all) | Selects, deselects or inverts the selection of every key shown. |
+| [`DopeSheet.select_column`](#dopesheetselect_column) | Selects every key at that frame (Alt+click in the editor). |
+| [`DopeSheet.selected_keys`](#dopesheetselected_keys) | The selected keys: (channel, key index); chan.fc is the F-curve, chan.frames its key times. |
+| [`DopeSheet.insert_keys`](#dopesheetinsert_keys) | Keys the channels selected in the channel list – else every channel shown – at the current frame with their current values; with no channel shown it keys the selection like I in the 3D view. |
+| [`DopeSheet.delete_keys`](#dopesheetdelete_keys) | Deletes the selected keys (curves left without keys are removed, like in Blender). |
+| [`DopeSheet.move_keys`](#dopesheetmove_keys) | Moves the selected keys by frames in time; returns the number of keys moved. |
+| [`DopeSheet.scale_keys`](#dopesheetscale_keys) | Scales the selected keys in time around pivot (default: the current frame). |
+| [`DopeSheet.mirror_keys`](#dopesheetmirror_keys) | Mirrors the selected keys in time over the current frame. |
+| [`DopeSheet.snap_keys`](#dopesheetsnap_keys) | Snaps the selected keys to whole frames (NEAREST) or to the current frame (CURRENT). |
+| [`DopeSheet.copy_keys`](#dopesheetcopy_keys) | Copies the selected keys; returns the number of channels copied. |
+| [`DopeSheet.paste_keys`](#dopesheetpaste_keys) | Pastes the copied keys at the current frame (offset: frames added to the copied times instead) – into the same channel, else channels with the same property, else the active object. |
+| [`DopeSheet.duplicate_keys`](#dopesheetduplicate_keys) | Duplicates the selected keys. |
+| [`DopeSheet.set_interpolation`](#dopesheetset_interpolation) | Interpolation of the selected keys. |
+| [`DopeSheet.set_key_type`](#dopesheetset_key_type) | Key type of the selected keys (the colour of the diamond). |
+| [`DopeSheet.jump_key`](#dopesheetjump_key) | Sets the current frame to the next (1) or previous (-1) key of the shown channels; returns the frame. |
+| [`DopeSheet.set_snap`](#dopesheetset_snap) | Snap key times to whole frames while moving / scaling with the mouse (the ⌗ button). |
+| [`DopeSheet.expand_all`](#dopesheetexpand_all) | Expands (True) or collapses (False) every object and group row of the channel list. |
+| [`DopeSheet.frame_all`](#dopesheetframe_all) | Fits all keys into the view. |
+| [`DopeSheet.frame_selected`](#dopesheetframe_selected) | Fits the selected keys into the view. |
+
+#### dope_sheet
+
+**Synopsis:** `qt_shell.api.dope_sheet()`  
+**Returns:** DopeSheet or None
+
+The Dope Sheet of the Qt Shell window (Window → Dope Sheet, Animation workspace): the keys of the animated channels over time. Operations work on the selected keys – Blender's own key selection, shared with the Graph editor.
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+
+ds = qt_shell.api.dope_sheet()
+ds.frame_all()
+```
+
+#### DopeSheet.refresh
+
+**Synopsis:** `DopeSheet.refresh(force=False)`  
+**Returns:** None
+
+Reads the channels and keys again (after keys were changed from a script).
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+print(len(ds.chans), 'channels')
+```
+
+#### DopeSheet.set_only_selected
+
+**Synopsis:** `DopeSheet.set_only_selected(on=True)`  
+**Returns:** None
+
+Only the selected objects – in Pose Mode the selected bones (True) – or every animated object of the scene.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `on` | bool | Only Selected on / off. |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+
+ds = qt_shell.api.dope_sheet()
+ds.set_only_selected(False)
+ds.set_only_selected(True)
+```
+
+#### DopeSheet.set_filter
+
+**Synopsis:** `DopeSheet.set_filter(text="")`  
+**Returns:** None
+
+Shows only the channels whose name, group / bone or data path contains text (empty: all).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `text` | str | Part of a channel name, e.g. "Location" or a bone name. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+ds.set_filter("Z Location")
+ds.set_filter("")
+```
+
+#### DopeSheet.select_all
+
+**Synopsis:** `DopeSheet.select_all(action="SELECT")`  
+**Returns:** None
+
+Selects, deselects or inverts the selection of every key shown.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `action` | str | SELECT, DESELECT or INVERT. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+ds.select_all("SELECT")
+```
+
+#### DopeSheet.select_column
+
+**Synopsis:** `DopeSheet.select_column(frame, extend=False)`  
+**Returns:** None
+
+Selects every key at that frame (Alt+click in the editor).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `frame` | float | The frame. |
+| `extend` | bool | Keep the keys selected before. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+ds.select_column(12)
+```
+
+#### DopeSheet.selected_keys
+
+**Synopsis:** `DopeSheet.selected_keys()`  
+**Returns:** list of (Chan, int)
+
+The selected keys: (channel, key index); chan.fc is the F-curve, chan.frames its key times.
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+ds.select_all("SELECT")
+for chan, i in ds.selected_keys():
+    print(chan.label, chan.frames[i])
+```
+
+#### DopeSheet.insert_keys
+
+**Synopsis:** `DopeSheet.insert_keys()`  
+**Returns:** None
+
+Keys the channels selected in the channel list – else every channel shown – at the current frame with their current values; with no channel shown it keys the selection like I in the 3D view.
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+bpy.context.scene.frame_set(6)
+ds.insert_keys()
+```
+
+#### DopeSheet.delete_keys
+
+**Synopsis:** `DopeSheet.delete_keys()`  
+**Returns:** None
+
+Deletes the selected keys (curves left without keys are removed, like in Blender).
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+ds.select_column(12)
+ds.delete_keys()
+```
+
+#### DopeSheet.move_keys
+
+**Synopsis:** `DopeSheet.move_keys(frames, message="Move Keys")`  
+**Returns:** int
+
+Moves the selected keys by frames in time; returns the number of keys moved. Keys of locked channels stay.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `frames` | float | Frames to add (negative: earlier). |
+| `message` | str | Undo step name. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+ds.select_column(12)
+ds.move_keys(4)
+```
+
+#### DopeSheet.scale_keys
+
+**Synopsis:** `DopeSheet.scale_keys(factor, pivot=None)`  
+**Returns:** int
+
+Scales the selected keys in time around pivot (default: the current frame).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `factor` | float | Scale factor (2 = twice as long). |
+| `pivot` | float or None | Frame to scale around. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+ds.select_all("SELECT")
+ds.scale_keys(2.0, pivot=1)
+```
+
+#### DopeSheet.mirror_keys
+
+**Synopsis:** `DopeSheet.mirror_keys()`  
+**Returns:** None
+
+Mirrors the selected keys in time over the current frame.
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+bpy.context.scene.frame_set(12)
+ds.select_all("SELECT")
+ds.mirror_keys()
+```
+
+#### DopeSheet.snap_keys
+
+**Synopsis:** `DopeSheet.snap_keys(mode="NEAREST")`  
+**Returns:** int
+
+Snaps the selected keys to whole frames (NEAREST) or to the current frame (CURRENT).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `mode` | str | NEAREST or CURRENT. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+ds.select_all("SELECT")
+ds.snap_keys("NEAREST")
+```
+
+#### DopeSheet.copy_keys
+
+**Synopsis:** `DopeSheet.copy_keys()`  
+**Returns:** int
+
+Copies the selected keys; returns the number of channels copied.
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+ds.select_column(12)
+ds.copy_keys()
+```
+
+#### DopeSheet.paste_keys
+
+**Synopsis:** `DopeSheet.paste_keys(offset=None)`  
+**Returns:** int
+
+Pastes the copied keys at the current frame (offset: frames added to the copied times instead) – into the same channel, else channels with the same property, else the active object. Returns the number of keys.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `offset` | float or None | None: the first copied key lands on the current frame. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+ds.select_column(12)
+ds.copy_keys()
+bpy.context.scene.frame_set(30)
+ds.paste_keys()
+```
+
+#### DopeSheet.duplicate_keys
+
+**Synopsis:** `DopeSheet.duplicate_keys(offset=None)`  
+**Returns:** int
+
+Duplicates the selected keys. Without offset they follow the mouse until a click (Shift+D); with offset (frames) they are moved by it at once.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `offset` | float or None | Frames to move the copies. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+ds.select_column(12)
+ds.duplicate_keys(offset=10)
+```
+
+#### DopeSheet.set_interpolation
+
+**Synopsis:** `DopeSheet.set_interpolation(mode)`  
+**Returns:** None
+
+Interpolation of the selected keys.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `mode` | str | CONSTANT, LINEAR or BEZIER. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+ds.select_all("SELECT")
+ds.set_interpolation("CONSTANT")
+```
+
+#### DopeSheet.set_key_type
+
+**Synopsis:** `DopeSheet.set_key_type(kind)`  
+**Returns:** None
+
+Key type of the selected keys (the colour of the diamond).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `kind` | str | KEYFRAME, BREAKDOWN, MOVING_HOLD, EXTREME, JITTER or GENERATED. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+ds.select_column(12)
+ds.set_key_type("BREAKDOWN")
+```
+
+#### DopeSheet.jump_key
+
+**Synopsis:** `DopeSheet.jump_key(direction=1)`  
+**Returns:** float or None
+
+Sets the current frame to the next (1) or previous (-1) key of the shown channels; returns the frame.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `direction` | int | 1 next, -1 previous. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+bpy.context.scene.frame_set(1)
+print(ds.jump_key(1))
+```
+
+#### DopeSheet.set_snap
+
+**Synopsis:** `DopeSheet.set_snap(on=True)`  
+**Returns:** None
+
+Snap key times to whole frames while moving / scaling with the mouse (the ⌗ button).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `on` | bool | Snap on / off. |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+
+ds = qt_shell.api.dope_sheet()
+ds.set_snap(True)
+```
+
+#### DopeSheet.expand_all
+
+**Synopsis:** `DopeSheet.expand_all(on=True)`  
+**Returns:** None
+
+Expands (True) or collapses (False) every object and group row of the channel list.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `on` | bool | Expand / collapse. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+ds.expand_all(True)
+```
+
+#### DopeSheet.frame_all
+
+**Synopsis:** `DopeSheet.frame_all()`  
+**Returns:** None
+
+Fits all keys into the view.
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+ds.frame_all()
+```
+
+#### DopeSheet.frame_selected
+
+**Synopsis:** `DopeSheet.frame_selected()`  
+**Returns:** None
+
+Fits the selected keys into the view.
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+ds.frame_selected()
 ```
 
 ### 15 UV editor

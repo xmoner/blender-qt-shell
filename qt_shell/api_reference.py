@@ -25,6 +25,7 @@ GROUPS = [
     ("timeline", "Timeline"),
     ("outliner", "Outliner"),
     ("graph", "Graph editor"),
+    ("dope", "Dope Sheet"),
     ("uv", "UV editor"),
     ("render", "Render View"),
     ("player", "Animation Player"),
@@ -978,6 +979,127 @@ C("graph_editor.GraphEditor.frame_all", "graph", "frame_all()", "None",
 C("graph_editor.GraphEditor.frame_selected", "graph", "frame_selected()", "None",
   "Fits the selected keys into the view.",
   example=GE + "ge.frame_selected()")
+
+# =========================================================================================== dope sheet
+DS = '''import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add()
+ob = bpy.context.object
+for f, z in ((1, 0), (12, 3), (24, 0)):
+    ob.location.z = z
+    ob.keyframe_insert("location", frame=f)
+ds = qt_shell.api.dope_sheet()
+ds.refresh()
+'''
+
+C("api.dope_sheet", "dope", "dope_sheet()", "DopeSheet or None",
+  "The Dope Sheet of the Qt Shell window (Window → Dope Sheet, Animation workspace): the keys of the animated "
+  "channels over time. Operations work on the selected keys – Blender's own key selection, shared with the Graph "
+  "editor.",
+  example="import qt_shell\n\nds = qt_shell.api.dope_sheet()\nds.frame_all()")
+
+C("dopesheet.DopeSheet.refresh", "dope", "refresh(force=False)", "None",
+  "Reads the channels and keys again (after keys were changed from a script).",
+  example=DS + "print(len(ds.chans), 'channels')")
+
+C("dopesheet.DopeSheet.set_only_selected", "dope", "set_only_selected(on=True)", "None",
+  "Only the selected objects – in Pose Mode the selected bones (True) – or every animated object of the scene.",
+  [("on", "bool", "Only Selected on / off.")],
+  example="import qt_shell\n\nds = qt_shell.api.dope_sheet()\nds.set_only_selected(False)\nds.set_only_selected(True)")
+
+C("dopesheet.DopeSheet.set_filter", "dope", 'set_filter(text="")', "None",
+  "Shows only the channels whose name, group / bone or data path contains text (empty: all).",
+  [("text", "str", "Part of a channel name, e.g. \"Location\" or a bone name.")],
+  example=DS + 'ds.set_filter("Z Location")\nds.set_filter("")')
+
+C("dopesheet.DopeSheet.select_all", "dope", 'select_all(action="SELECT")', "None",
+  "Selects, deselects or inverts the selection of every key shown.",
+  [("action", "str", "SELECT, DESELECT or INVERT.")],
+  example=DS + 'ds.select_all("SELECT")')
+
+C("dopesheet.DopeSheet.select_column", "dope", "select_column(frame, extend=False)", "None",
+  "Selects every key at that frame (Alt+click in the editor).",
+  [("frame", "float", "The frame."), ("extend", "bool", "Keep the keys selected before.")],
+  example=DS + "ds.select_column(12)")
+
+C("dopesheet.DopeSheet.selected_keys", "dope", "selected_keys()", "list of (Chan, int)",
+  "The selected keys: (channel, key index); chan.fc is the F-curve, chan.frames its key times.",
+  example=DS + 'ds.select_all("SELECT")\nfor chan, i in ds.selected_keys():\n    print(chan.label, chan.frames[i])')
+
+C("dopesheet.DopeSheet.insert_keys", "dope", "insert_keys()", "None",
+  "Keys the channels selected in the channel list – else every channel shown – at the current frame with their "
+  "current values; with no channel shown it keys the selection like I in the 3D view.",
+  example=DS + "bpy.context.scene.frame_set(6)\nds.insert_keys()")
+
+C("dopesheet.DopeSheet.delete_keys", "dope", "delete_keys()", "None",
+  "Deletes the selected keys (curves left without keys are removed, like in Blender).",
+  example=DS + "ds.select_column(12)\nds.delete_keys()")
+
+C("dopesheet.DopeSheet.move_keys", "dope", 'move_keys(frames, message="Move Keys")', "int",
+  "Moves the selected keys by frames in time; returns the number of keys moved. Keys of locked channels stay.",
+  [("frames", "float", "Frames to add (negative: earlier)."), ("message", "str", "Undo step name.")],
+  example=DS + 'ds.select_column(12)\nds.move_keys(4)')
+
+C("dopesheet.DopeSheet.scale_keys", "dope", "scale_keys(factor, pivot=None)", "int",
+  "Scales the selected keys in time around pivot (default: the current frame).",
+  [("factor", "float", "Scale factor (2 = twice as long)."), ("pivot", "float or None", "Frame to scale around.")],
+  example=DS + 'ds.select_all("SELECT")\nds.scale_keys(2.0, pivot=1)')
+
+C("dopesheet.DopeSheet.mirror_keys", "dope", "mirror_keys()", "None",
+  "Mirrors the selected keys in time over the current frame.",
+  example=DS + 'bpy.context.scene.frame_set(12)\nds.select_all("SELECT")\nds.mirror_keys()')
+
+C("dopesheet.DopeSheet.snap_keys", "dope", 'snap_keys(mode="NEAREST")', "int",
+  "Snaps the selected keys to whole frames (NEAREST) or to the current frame (CURRENT).",
+  [("mode", "str", "NEAREST or CURRENT.")],
+  example=DS + 'ds.select_all("SELECT")\nds.snap_keys("NEAREST")')
+
+C("dopesheet.DopeSheet.copy_keys", "dope", "copy_keys()", "int",
+  "Copies the selected keys; returns the number of channels copied.",
+  example=DS + 'ds.select_column(12)\nds.copy_keys()')
+
+C("dopesheet.DopeSheet.paste_keys", "dope", "paste_keys(offset=None)", "int",
+  "Pastes the copied keys at the current frame (offset: frames added to the copied times instead) – into the "
+  "same channel, else channels with the same property, else the active object. Returns the number of keys.",
+  [("offset", "float or None", "None: the first copied key lands on the current frame.")],
+  example=DS + 'ds.select_column(12)\nds.copy_keys()\nbpy.context.scene.frame_set(30)\nds.paste_keys()')
+
+C("dopesheet.DopeSheet.duplicate_keys", "dope", "duplicate_keys(offset=None)", "int",
+  "Duplicates the selected keys. Without offset they follow the mouse until a click (Shift+D); with offset "
+  "(frames) they are moved by it at once.",
+  [("offset", "float or None", "Frames to move the copies.")],
+  example=DS + 'ds.select_column(12)\nds.duplicate_keys(offset=10)')
+
+C("dopesheet.DopeSheet.set_interpolation", "dope", "set_interpolation(mode)", "None",
+  "Interpolation of the selected keys.",
+  [("mode", "str", "CONSTANT, LINEAR or BEZIER.")],
+  example=DS + 'ds.select_all("SELECT")\nds.set_interpolation("CONSTANT")')
+
+C("dopesheet.DopeSheet.set_key_type", "dope", "set_key_type(kind)", "None",
+  "Key type of the selected keys (the colour of the diamond).",
+  [("kind", "str", "KEYFRAME, BREAKDOWN, MOVING_HOLD, EXTREME, JITTER or GENERATED.")],
+  example=DS + 'ds.select_column(12)\nds.set_key_type("BREAKDOWN")')
+
+C("dopesheet.DopeSheet.jump_key", "dope", "jump_key(direction=1)", "float or None",
+  "Sets the current frame to the next (1) or previous (-1) key of the shown channels; returns the frame.",
+  [("direction", "int", "1 next, -1 previous.")],
+  example=DS + "bpy.context.scene.frame_set(1)\nprint(ds.jump_key(1))")
+
+C("dopesheet.DopeSheet.set_snap", "dope", "set_snap(on=True)", "None",
+  "Snap key times to whole frames while moving / scaling with the mouse (the ⌗ button).",
+  [("on", "bool", "Snap on / off.")],
+  example="import qt_shell\n\nds = qt_shell.api.dope_sheet()\nds.set_snap(True)")
+
+C("dopesheet.DopeSheet.expand_all", "dope", "expand_all(on=True)", "None",
+  "Expands (True) or collapses (False) every object and group row of the channel list.",
+  [("on", "bool", "Expand / collapse.")],
+  example=DS + "ds.expand_all(True)")
+
+C("dopesheet.DopeSheet.frame_all", "dope", "frame_all()", "None",
+  "Fits all keys into the view.", example=DS + "ds.frame_all()")
+
+C("dopesheet.DopeSheet.frame_selected", "dope", "frame_selected()", "None",
+  "Fits the selected keys into the view.", example=DS + "ds.frame_selected()")
 
 # =========================================================================================== UV editor
 UV = '''import bpy, qt_shell

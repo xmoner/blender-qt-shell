@@ -36,7 +36,7 @@ __all__ = [
     "view_matrix", "projection_matrix", "project", "viewport_size",
     "viewport_layout", "set_viewport_layout", "viewports", "status_history",
     "add_overlay", "remove_overlay", "on", "off", "EVENTS",
-    "owner", "current_owner", "cleanup", "owned", "outliner", "graph_editor", "render_view",
+    "owner", "current_owner", "cleanup", "owned", "outliner", "graph_editor", "dope_sheet", "render_view",
     "active_tool", "set_tool", "TOOLS", "timeline", "image_editor", "check_for_updates", "latest_release",
 ]
 
@@ -232,6 +232,23 @@ def graph_editor():
     Tangents / infinity apply to the selected keys, or to all shown curves when no key is selected."""
     w = main_window()
     return getattr(w, "graph_editor", None) if w is not None else None
+
+
+def dope_sheet():
+    """The Dope Sheet of the Qt Shell window (None when Qt Shell is not open).
+
+        import qt_shell
+        ds = qt_shell.api.dope_sheet()
+        ds.set_only_selected(False)       # every animated object of the scene
+        ds.select_all("SELECT")           # SELECT, DESELECT, INVERT
+        ds.move_keys(5)                   # the selected keys 5 frames later
+        ds.set_key_type("BREAKDOWN")      # KEYFRAME, BREAKDOWN, MOVING_HOLD, EXTREME, JITTER, GENERATED
+        ds.set_interpolation("LINEAR")    # CONSTANT, LINEAR, BEZIER
+        ds.copy_keys(); ds.paste_keys()   # paste at the current frame
+
+    Operations work on the selected keys (Blender's own key selection – the Graph editor shows the same)."""
+    w = main_window()
+    return getattr(w, "dope_sheet", None) if w is not None else None
 
 
 def uv_editor():

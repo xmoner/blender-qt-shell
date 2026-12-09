@@ -76,7 +76,7 @@ def apply_template(win, name):
     hide = lambda *keys: [d[k].hide() for k in keys if k in d]
     shading, layout = "SOLID", "single"
     if name != "Animation":
-        hide("graph_editor")
+        hide("graph_editor", "dope_sheet")
     if name != "Geometry Nodes":
         hide("spreadsheet")
     if name == "Layout":
@@ -100,6 +100,11 @@ def apply_template(win, name):
         win.splitDockWidget(ge, tl, QtCore.Qt.Vertical)
         ge.show()
         tl.show()
+        ds = d.get("dope_sheet")
+        if ds is not None:                  # Blender's Animation workspace: the Dope Sheet (Graph editor a tab away)
+            win.tabifyDockWidget(ge, ds)
+            ds.show()
+            ds.raise_()
         win.resizeDocks([ge, tl], [theme.px(330), theme.px(120)], QtCore.Qt.Vertical)
     elif name == "Scripting":
         hide("sidebar", "timeline", "node_editor", "uv_editor", "last_op", "image_editor")

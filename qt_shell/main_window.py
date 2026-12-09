@@ -640,6 +640,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.sequencer = VideoSequencer(hub, self)
         from .spreadsheet import Spreadsheet
         self.spreadsheet = Spreadsheet(hub, self)
+        from .dopesheet import DopeSheet
+        self.dope_sheet = DopeSheet(hub, self)
         self.uv_editor.canvas.status.connect(lambda s: self.statusBar().showMessage(s, 4000))
         self.docks = {}
         self._dock("outliner", "Outliner", self.outliner, QtCore.Qt.RightDockWidgetArea)
@@ -651,6 +653,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._dock("uv_editor", "UV editor", self.uv_editor, QtCore.Qt.BottomDockWidgetArea)
         self._dock("text_editor", "Text editor", self.text_editor, QtCore.Qt.BottomDockWidgetArea)
         self._dock("graph_editor", "Graph editor", self.graph_editor, QtCore.Qt.BottomDockWidgetArea)
+        self._dock("dope_sheet", "Dope Sheet", self.dope_sheet, QtCore.Qt.BottomDockWidgetArea)
         self._dock("image_editor", "Image editor", self.image_editor, QtCore.Qt.BottomDockWidgetArea)
         self._dock("sequencer", "Video sequencer", self.sequencer, QtCore.Qt.BottomDockWidgetArea)
         self._dock("spreadsheet", "Spreadsheet", self.spreadsheet, QtCore.Qt.BottomDockWidgetArea)
@@ -663,6 +666,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.tabifyDockWidget(self.docks["timeline"], self.docks["uv_editor"])
         self.tabifyDockWidget(self.docks["timeline"], self.docks["text_editor"])
         self.tabifyDockWidget(self.docks["timeline"], self.docks["graph_editor"])
+        self.tabifyDockWidget(self.docks["timeline"], self.docks["dope_sheet"])
+        self.docks["dope_sheet"].hide()          # Window → Dope Sheet / the Animation workspace
         self.tabifyDockWidget(self.docks["timeline"], self.docks["image_editor"])
         self.tabifyDockWidget(self.docks["timeline"], self.docks["sequencer"])
         self.docks["sequencer"].hide()           # Window → Video sequencer / the Video Editing workspace
@@ -2487,6 +2492,11 @@ class MainWindow(QtWidgets.QMainWindow):
         self.tabifyDockWidget(self.docks["timeline"], self.docks["text_editor"])
         self.tabifyDockWidget(self.docks["timeline"], self.docks["graph_editor"])
         self.tabifyDockWidget(self.docks["timeline"], self.docks["image_editor"])
+        ds = self.docks["dope_sheet"]           # hidden unless asked for (Window menu / Animation workspace)
+        ds.setFloating(False)
+        self.addDockWidget(QtCore.Qt.BottomDockWidgetArea, ds)
+        self.tabifyDockWidget(self.docks["timeline"], ds)
+        ds.hide()
         sq = self.docks["sequencer"]            # hidden unless asked for (it embeds a Blender window)
         sq.setFloating(False)
         self.addDockWidget(QtCore.Qt.BottomDockWidgetArea, sq)
