@@ -18,6 +18,8 @@ class Flags:
     render_done = False
     render_stats = ""
     edit_version = 0      # +1 on every scene edit / undo / load (not on frame changes) – playback cache
+    reload_count = 0      # +1 on every undo / redo / file load, set at once by Blender's handler: Python objects
+                          # of non-ID data (F-curves, keys …) kept from before are invalid after it changed
 
 
 _log_listeners = []
@@ -466,6 +468,7 @@ def _on_load(*_args):
     Flags.file_loaded = True
     Flags.depsgraph = True
     Flags.edit_version += 1
+    Flags.reload_count += 1
     add_recent(bpy.data.filepath)
 
 
@@ -479,6 +482,7 @@ def _on_undo(*_args):
     Flags.undo = True
     Flags.depsgraph = True
     Flags.edit_version += 1
+    Flags.reload_count += 1
 
 
 @bpy.app.handlers.persistent

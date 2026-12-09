@@ -267,9 +267,9 @@ class DopeSheet(QtWidgets.QWidget):
         hub.selection_changed.connect(self._changed)
         hub.data_changed.connect(self._changed)
         hub.mode_changed.connect(lambda _m: self._changed())
-        hub.file_loaded.connect(lambda: self.refresh(force=True))
+        hub.file_loaded.connect(self._reloaded)
         if hasattr(hub, "undo_done"):
-            hub.undo_done.connect(lambda: self.refresh(force=True))
+            hub.undo_done.connect(self._reloaded)
 
     # --- tool row
     def _build_bar(self):
@@ -376,6 +376,11 @@ class DopeSheet(QtWidgets.QWidget):
         self._dirty = True
         if self.isVisible():
             QtCore.QTimer.singleShot(0, self, self._refresh_if_dirty)
+
+    def _reloaded(self):
+        """Undo / redo / file load: every kept F-curve is invalid – drop a running move, read everything again."""
+        self.view.abort()
+        self.refresh(force=True)
 
     def _refresh_if_dirty(self):
         if self._dirty:
@@ -1687,8 +1692,10 @@ class KeyView(QtWidgets.QWidget):
             else:
                 self._box_select(rect, d["op"])
         elif m in ("move", "scale"):
-            if d.get("moved"):
+            if d.get("moved") and d.get("gen") == bridge.Flags.reload_count:
                 self._finish(d)
+            elif d.get("gen") != bridge.Flags.reload_count:
+                self.ed.refresh(force=True)
         self.update()
 
     def mouseDoubleClickEvent(self, ev):
@@ -1714,20 +1721,53 @@ class KeyView(QtWidgets.QWidget):
         self.f0 = fa - pos.x() / self.sx
         self.update()
 
+    def _moving(self):
+        d = self._drag
+        return d is not None and d.get("mode") in ("move", "scale")
+
     def event(self, ev):
-        if ev.type() == QtCore.QEvent.ShortcutOverride and (
-                self.ed.owns_key(ev) or (self._drag is not None and ev.key() in (
-                    QtCore.Qt.Key_Escape, QtCore.Qt.Key_Return, QtCore.Qt.Key_Enter))):
+        # while keys are being moved every key belongs to the move (no window shortcut – Ctrl+Z, Ctrl+S … – may
+        # change the data under it)
+        if ev.type() == QtCore.QEvent.ShortcutOverride and (self.ed.owns_key(ev) or self._moving()):
             ev.accept()
             return True
         return super().event(ev)
 
-    def keyPressEvent(self, ev):
+    def _undo_during_move(self):
+        """Ctrl+Z while moving: the move is cancelled; a duplicate is taken back as well (Blender would keep the
+        copies on Esc, but Ctrl+Z means 'not this')."""
         d = self._drag
-        if d is not None and d.get("modal"):
-            if ev.key() in (QtCore.Qt.Key_Escape,):
+        dup = bool(d.get("message"))
+        if d.get("modal"):
+            self._cancel_modal()            # restores the times; a duplicate gets its undo step here
+        else:
+            self._drag = None
+            self.unsetCursor()
+            if not self._stale_items(d):
+                for c, i, x, hlx, hrx in d["items"]:
+                    _set_x(c.fc.keyframe_points[i], x, x, hlx, hrx)
+                self.ed._reevaluate()
+            self.ed.refresh(force=True)
+        if dup:
+            w = self.window()
+            if hasattr(w, "undo"):
+                w.undo()
+            else:
+                bpy.ops.ed.undo()
+        self.update()
+
+    @staticmethod
+    def _stale_items(d):
+        return d.get("gen") != bridge.Flags.reload_count
+
+    def keyPressEvent(self, ev):
+        if self._moving():
+            d = self._drag
+            if keymap.hit("window.undo", ev):
+                self._undo_during_move()
+            elif d.get("modal") and ev.key() == QtCore.Qt.Key_Escape:
                 self._cancel_modal()
-            elif ev.key() in (QtCore.Qt.Key_Return, QtCore.Qt.Key_Enter):
+            elif d.get("modal") and ev.key() in (QtCore.Qt.Key_Return, QtCore.Qt.Key_Enter):
                 self._finish_modal()
             return
         if not self.ed.handle_key(ev):
@@ -1746,7 +1786,8 @@ class KeyView(QtWidgets.QWidget):
         if not items:
             return False
         self._drag = {"mode": mode, "start": pos, "items": items, "moved": modal, "modal": modal,
-                      "message": message, "pivot": bpy.context.scene.frame_current}
+                      "message": message, "pivot": bpy.context.scene.frame_current,
+                      "gen": bridge.Flags.reload_count}
         return True
 
     def start_modal(self, mode="move", message=None):
@@ -1759,9 +1800,34 @@ class KeyView(QtWidgets.QWidget):
         if self._begin(mode, pos, modal=True, message=message):
             self.setFocus()
             self.grabMouse()
+            self.grabKeyboard()          # Ctrl+Z / Esc … reach the move even if the focus was elsewhere
             self.update()
 
+    def _stale(self):
+        """True (and the move dropped) when an undo / redo / file load happened since the move started – its keys
+        belong to freed F-curves then and must not be touched."""
+        d = self._drag
+        if d is None or "items" not in d or d.get("gen") == bridge.Flags.reload_count:
+            return False
+        self.abort()
+        self.ed.refresh(force=True)
+        return True
+
+    def abort(self):
+        """Drops a running move without touching its keys (they may be gone)."""
+        d = self._drag
+        if d is None:
+            return
+        self._drag = None
+        if d.get("modal"):
+            self.releaseMouse()
+            self.releaseKeyboard()
+        self.unsetCursor()
+        self.update()
+
     def _do_transform(self, pos):
+        if self._stale():
+            return
         d = self._drag
         dx = pos.x() - d["start"].x()
         if not d["moved"] and abs(dx) < theme.px(3):
@@ -1804,18 +1870,24 @@ class KeyView(QtWidgets.QWidget):
         self.ed.finish_edit(msg, fcs={c.fc for c, *_r in d["items"]})
 
     def _finish_modal(self):
+        if self._stale():
+            return
         d = self._drag
         self._drag = None
         self.releaseMouse()
+        self.releaseKeyboard()
         self.unsetCursor()
         if d is not None:
             self._finish(d)
         self.update()
 
     def _cancel_modal(self):
+        if self._stale():
+            return
         d = self._drag
         self._drag = None
         self.releaseMouse()
+        self.releaseKeyboard()
         self.unsetCursor()
         if d is not None:
             for c, i, x, hlx, hrx in d["items"]:
