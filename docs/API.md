@@ -4863,6 +4863,8 @@ The methods below belong to the object you get with `nla = qt_shell.api.nla()`.
 | [`NlaEditor.add_clip`](#nlaeditoradd_clip) | Adds an action as a clip at frame (default: the current frame) on track (default: the picked one if there is room, else a new track). |
 | [`NlaEditor.add_layer`](#nlaeditoradd_layer) | Maya's Animation Layer: a new top track with an empty action over the scene range (blend Add), opened in tweak mode so new keys go into it. |
 | [`NlaEditor.select`](#nlaeditorselect) | Selects a clip (the picked one in the panel). |
+| [`NlaEditor.pick_track`](#nlaeditorpick_track) | Selects a track and makes it the active one (what a click on the track's row does); add = Shift: toggles it and keeps the other tracks. |
+| [`NlaEditor.selected_tracks`](#nlaeditorselected_tracks) | (owner, track) of the selected tracks. |
 | [`NlaEditor.selected`](#nlaeditorselected) | (owner, track, clip) of the selected clips. |
 | [`NlaEditor.set_strip`](#nlaeditorset_strip) | Sets clip properties: name, action, frame_start (moves it), frame_end, action_frame_start, action_frame_end, scale, repeat, blend_in, blend_out, use_auto_blend, blend_type, extrapolation, influence, use_reverse, use_sync_length, mute. |
 | [`NlaEditor.set_selected`](#nlaeditorset_selected) | Sets properties (see set_strip) on every selected clip. |
@@ -5104,6 +5106,57 @@ clip = nla.owners_info()[0]['tracks'][0]['clips'][0]['name']
 track = nla.owners_info()[0]['tracks'][0]['name']
 nla.select(box, track, clip)
 print(nla.selected())
+```
+
+#### NlaEditor.pick_track
+
+**Synopsis:** `NlaEditor.pick_track(owner, track, add=False)`  
+**Returns:** bool
+
+Selects a track and makes it the active one (what a click on the track's row does); add = Shift: toggles it and keeps the other tracks.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `owner` | str | Owner label. |
+| `track` | str | Track name. |
+| `add` | bool | Keep the other selected tracks. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.push_down(box)
+nla.pick_track(box, nla.owners_info()[0]['tracks'][0]['name'])
+print(nla.selected_tracks())
+```
+
+#### NlaEditor.selected_tracks
+
+**Synopsis:** `NlaEditor.selected_tracks()`  
+**Returns:** list of (str, str)
+
+(owner, track) of the selected tracks.
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.push_down(box)
+print(nla.selected_tracks())
 ```
 
 #### NlaEditor.selected

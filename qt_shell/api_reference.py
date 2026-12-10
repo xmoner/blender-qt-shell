@@ -1251,6 +1251,16 @@ C("nla_editor.NlaEditor.select", "nla", "select(owner, track, strip, add=False, 
   [("owner", "str", "Owner label as listed."), ("track", "str", "Track name."), ("strip", "str", "Clip name."),
    ("add", "bool", "Keep the other selected clips.")], example=NLA_CLIP + "print(nla.selected())")
 
+C("nla_editor.NlaEditor.pick_track", "nla", "pick_track(owner, track, add=False)", "bool",
+  "Selects a track and makes it the active one (what a click on the track's row does); add = Shift: toggles it and "
+  "keeps the other tracks.", [("owner", "str", "Owner label."), ("track", "str", "Track name."),
+                              ("add", "bool", "Keep the other selected tracks.")],
+  example=NLA + "nla.push_down(box)\nnla.pick_track(box, nla.owners_info()[0]['tracks'][0]['name'])\n"
+  "print(nla.selected_tracks())")
+
+C("nla_editor.NlaEditor.selected_tracks", "nla", "selected_tracks()", "list of (str, str)",
+  "(owner, track) of the selected tracks.", example=NLA + "nla.push_down(box)\nprint(nla.selected_tracks())")
+
 C("nla_editor.NlaEditor.selected", "nla", "selected()", "list of (str, str, str)",
   "(owner, track, clip) of the selected clips.", example=NLA_CLIP + "print(nla.selected())")
 

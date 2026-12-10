@@ -345,6 +345,8 @@ class NlaView(QtWidgets.QWidget):
             o = ed.owners[row[1]]
             bg = {"owner": "#303540", "action": "#2b2a26"}.get(kind, "#282828")
             p.fillRect(rect, QtGui.QColor(bg))
+            if kind == "track" and (o.tracks[row[2]].select or o.tracks[row[2]].active):
+                p.fillRect(rect, QtGui.QColor(90, 140, 210, 55 if o.tracks[row[2]].active else 35))
             p.setPen(QtGui.QColor(0, 0, 0, 90))
             p.drawLine(rect.bottomLeft(), rect.bottomRight())
             # channel column
@@ -368,7 +370,8 @@ class NlaView(QtWidgets.QWidget):
             else:
                 t = o.tracks[row[2]]
                 if t.select or t.active:
-                    p.fillRect(crect, QtGui.QColor("#3c4a5e" if t.active else "#34404f"))
+                    p.fillRect(crect, QtGui.QColor("#40618c" if t.active else "#35506f"))
+                    p.fillRect(QtCore.QRectF(0, rect.top(), theme.px(3), rect.height()), QtGui.QColor("#7fb0e8"))
                 p.setPen(QtGui.QColor("#8a8a8a" if t.mute else "#dcdcdc"))
                 sw = self._switch_rects(rect)
                 p.drawText(QtCore.QRectF(theme.px(18), rect.top(), sw["solo"].left() - theme.px(20), rect.height()),
@@ -554,7 +557,7 @@ class NlaView(QtWidgets.QWidget):
                     self.ed.set_track(o.label, t.name, **{zone: not {"solo": t.solo, "mute": t.mute,
                                                                      "lock": t.lock}[zone]})
                 else:
-                    self.ed.pick_track(o.label, t.name)
+                    self.ed.pick_track(o.label, t.name, add=shift)
             else:
                 self.ed.pick_owner(o.label)
             return
@@ -578,11 +581,8 @@ class NlaView(QtWidgets.QWidget):
                 self._drag = {"mode": "blend", "start": pos, "gen": gen, "row": row, "strip": s.name,
                               "track": t.name, "owner": o.label, "side": zone, "moved": False, "ghosts": []}
             return
-        # empty space: box select
-        if not shift:
-            self.ed.deselect_all(refresh=False)
-        self._drag = {"mode": "box", "start": pos, "now": pos, "add": shift}
-        self.ed.refresh()
+        # empty space: a click picks the track of that row, a drag box-selects clips
+        self._drag = {"mode": "box", "start": pos, "now": pos, "add": shift, "row": row}
 
     def _set_frame(self, pos):
         f = int(round(self.F(pos.x())))
@@ -690,19 +690,26 @@ class NlaView(QtWidgets.QWidget):
         mode = d["mode"]
         if mode == "box":
             r = QtCore.QRectF(d["start"], d["now"]).normalized()
-            if r.width() > 3 or r.height() > 3:
-                hits = []
-                for row, rect in self.row_rects():
-                    if row[0] != "track":
-                        continue
+            if r.width() <= 3 and r.height() <= 3:          # a click: pick the track (Shift: add / toggle)
+                row = d.get("row")
+                if row and row[0] == "track":
                     o = self.ed.owners[row[1]]
-                    t = o.tracks[row[2]]
-                    for s in t.strips:
-                        if self.clip_rect(rect, s).intersects(r):
-                            hits.append((o.label, t.name, s.name))
-                self.ed.select_many(hits, add=True)
-            else:
-                self.update()
+                    self.ed.pick_track(o.label, o.tracks[row[2]].name, add=d.get("add"))
+                elif not d.get("add"):
+                    self.ed.deselect_all()
+                return
+            if not d.get("add"):
+                self.ed.deselect_all(refresh=False)
+            hits = []
+            for row, rect in self.row_rects():
+                if row[0] != "track":
+                    continue
+                o = self.ed.owners[row[1]]
+                t = o.tracks[row[2]]
+                for s in t.strips:
+                    if self.clip_rect(rect, s).intersects(r):
+                        hits.append((o.label, t.name, s.name))
+            self.ed.select_many(hits, add=True)
             return
         if mode in ("pan", "frame") or not d.get("moved") or d.get("gen") != bridge.Flags.reload_count:
             self.update()
@@ -1247,17 +1254,27 @@ class NlaEditor(QtWidgets.QWidget):
                 s.select = True
         self.refresh()
 
-    def pick_track(self, owner, track):
+    def pick_track(self, owner, track, add=False):
+        """Selects a track and makes it the active one (new clips / Tweak / + Track work on it); add = Shift
+        (toggles it, keeps the other tracks)."""
         ref = self._ref(owner)
         ad = anim_data(ref)
         t = ad.nla_tracks.get(track) if ad else None
         if t is None:
             return False
-        self.deselect_all(refresh=False)
-        t.select = True
-        ad.nla_tracks.active = t
+        if add:
+            t.select = not t.select
+        else:
+            self.deselect_all(refresh=False)
+            t.select = True
+        if t.select:
+            ad.nla_tracks.active = t
         self.refresh()
         return True
+
+    def selected_tracks(self):
+        """[(owner, track)] of the selected tracks (the active one marked by Blender as active too)."""
+        return [(o.label, t.name) for o in self.owners for t in o.tracks if t.select or t.active]
 
     def pick_owner(self, owner):
         ref = self._ref(owner)
