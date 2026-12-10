@@ -778,33 +778,74 @@ class NlaView(QtWidgets.QWidget):
             t = o.tracks[row[2]]
             if not s.select:
                 self.ed.select(o.label, t.name, s.name)
+        m = self.build_context_menu()
+        m.exec(gpos)
+        m.deleteLater()
+
+    def build_context_menu(self):
+        """The right-click menu (every item has its Python tooltip)."""
         m = QtWidgets.QMenu(self)
         ed = self.ed
-        m.addAction("Tweak (edit the clip's action)", lambda: ed.tweak(True))
-        m.addAction("Stop Tweaking", lambda: ed.tweak(False))
+
+        def add(menu, text, fn, py):
+            a = menu.addAction(text, fn)
+            pytips.tag(a, PY + py)
+            return a
+
+        add(m, "Tweak (edit the clip's action)", lambda: ed.tweak(True), "nla.tweak(True)")
+        add(m, "Stop Tweaking", lambda: ed.tweak(False), "nla.tweak(False)")
         m.addSeparator()
-        m.addAction("Duplicate", ed.duplicate_selected)
-        m.addAction("Split at Current Frame", ed.split_selected)
-        m.addAction("Delete", ed.delete_selected)
-        m.addAction("Mute / Unmute", lambda: ed.mute_selected(None))
+        add(m, "Duplicate", ed.duplicate_selected, "nla.duplicate_selected()")
+        add(m, "Split at Current Frame", ed.split_selected, "nla.split_selected()")
+        add(m, "Delete", ed.delete_selected, "nla.delete_selected()")
+        add(m, "Mute / Unmute", lambda: ed.mute_selected(None), "nla.mute_selected(None)   # True / False / None = toggle")
         m.addSeparator()
         bm = m.addMenu("Blend Mode")
         for bid, label in BLEND_TYPES:
-            bm.addAction(label, lambda b=bid: ed.set_selected(blend_type=b))
+            add(bm, label, lambda b=bid: ed.set_selected(blend_type=b), f"nla.set_selected(blend_type={bid!r})")
         em = m.addMenu("Extrapolation")
         for eid, label in EXTRAPOLATIONS:
-            em.addAction(label, lambda e=eid: ed.set_selected(extrapolation=e))
-        m.addAction("Sync Action Length", ed.sync_length)
-        m.addAction("Apply Scale", lambda: ed.nla_op("apply_scale", "Apply Clip Scale"))
-        m.addAction("Clear Scale", lambda: ed.nla_op("clear_scale", "Clear Clip Scale"))
-        m.addAction("Snap to Frames", lambda: ed.nla_op("snap", "Snap Clips", type="NEAREST_FRAME"))
-        m.addAction("Add Transition", lambda: ed.nla_op("transition_add", "Add Transition"))
-        m.addAction("Make Meta Clip", lambda: ed.nla_op("meta_add", "Add Meta Clip"))
-        m.addAction("Swap Clips", lambda: ed.nla_op("swap", "Swap Clips"))
+            add(em, label, lambda e=eid: ed.set_selected(extrapolation=e), f"nla.set_selected(extrapolation={eid!r})")
+        add(m, "Sync Action Length", ed.sync_length, "nla.sync_length()")
+        for text, op, msg, kw in (("Apply Scale", "apply_scale", "Apply Clip Scale", {}),
+                                  ("Clear Scale", "clear_scale", "Clear Clip Scale", {}),
+                                  ("Snap to Frames", "snap", "Snap Clips", {"type": "NEAREST_FRAME"}),
+                                  ("Add Transition", "transition_add", "Add Transition", {}),
+                                  ("Make Meta Clip", "meta_add", "Add Meta Clip", {}),
+                                  ("Swap Clips", "swap", "Swap Clips", {})):
+            extra = "".join(f", {k}={v!r}" for k, v in kw.items())
+            add(m, text, lambda o=op, g=msg, k=kw: ed.nla_op(o, g, **k), f"nla.nla_op({op!r}, {msg!r}{extra})")
         m.addSeparator()
-        m.addAction("Frame All", self.frame_all)
-        m.exec(gpos)
-        m.deleteLater()
+        add(m, "Frame All", self.frame_all, "nla.frame_all()")
+        return m
+
+    def qtshell_python_at(self, _w, pos):
+        """Python tooltip of what a click there does – with the real names of this scene."""
+        try:
+            kind, row, s, zone = self.hit(QtCore.QPointF(pos))
+        except Exception:
+            return None
+        ed = self.ed
+        if kind == "ruler":
+            f = int(round(self.F(pos.x())))
+            return ("Set the current frame", f"import bpy\nbpy.context.scene.frame_set({f})")
+        if row is None:
+            return None
+        o = ed.owners[row[1]]
+        if kind == "clip":
+            t = o.tracks[row[2]]
+            return (f"Clip {s.name}", PY + f"nla.select({o.label!r}, {t.name!r}, {s.name!r})")
+        if row[0] == "track":
+            t = o.tracks[row[2]]
+            if kind == "channel" and zone in ("solo", "mute", "lock"):
+                now = {"solo": t.solo, "mute": t.mute, "lock": t.lock}[zone]
+                return (f"{zone.title()} the track", PY + f"nla.set_track({o.label!r}, {t.name!r}, {zone}={not now})")
+            return (f"Track {t.name}", PY + f"nla.pick_track({o.label!r}, {t.name!r})")
+        if row[0] == "action":
+            if o.action:
+                return ("Push Down: the active action becomes a clip", PY + f"nla.push_down({o.label!r})")
+            return None
+        return (f"{o.label}", PY + f"nla.pick_owner({o.label!r})")
 
 
 # ---------------------------------------------------------------- the editor
@@ -873,14 +914,14 @@ class NlaEditor(QtWidgets.QWidget):
                             "nla.set_only_selected(False)", True)
         self.only_btn.setChecked(True)
         sep()
-        btn("⤓ Push Down", "Make the active action a clip on a new track (Blender's Push Down / Maya: create a "
+        self.push_btn = btn("⤓ Push Down", "Make the active action a clip on a new track (Blender's Push Down / Maya: create a "
             "clip from the animation)", lambda: self.push_down(), "nla.push_down()")
         self.add_clip_btn = btn("+ Clip ▾", "Add an action as a clip at the current frame (on the picked track, or "
-                                "a new one)", lambda: self._add_clip_menu(), "nla.add_clip('Box', 'BoxAction')")
-        btn("+ Track", "Add a track above the picked one (or on top)", lambda: self.add_track(),
-            "nla.add_track('Box')")
-        btn("+ Layer", "Maya's Animation Layer: a new additive track with an empty action, opened for keying "
-            "(Tweak) – keys you set now go into the layer", lambda: self.add_layer(), "nla.add_layer('Box')")
+                                "a new one)", lambda: self._add_clip_menu(), "nla.add_clip()")
+        self.add_track_btn = btn("+ Track", "Add a track above the picked one (or on top)", lambda: self.add_track(),
+            "nla.add_track()")
+        self.add_layer_btn = btn("+ Layer", "Maya's Animation Layer: a new additive track with an empty action, opened for keying "
+            "(Tweak) – keys you set now go into the layer", lambda: self.add_layer(), "nla.add_layer()")
         sep()
         self.tweak_btn = btn("✎ Tweak", "Edit the picked clip's action (Blender's tweak mode) – keys go into "
                              "that action; click again to stop", lambda on: self.tweak(on), "nla.tweak(True)", True)
@@ -949,12 +990,12 @@ class NlaEditor(QtWidgets.QWidget):
         self.name_edit = QtWidgets.QLineEdit(self.clip_box)
         self.name_edit.setToolTip("Clip name")
         self.name_edit.editingFinished.connect(lambda: self._prop_changed("name", self.name_edit.text()))
-        pytips.tag(self.name_edit, PY + "nla.set_selected(name='Walk')")
+        pytips.tag(self.name_edit, PY + "nla.set_strip(name='Walk')   # the picked clip")
         g.addRow("Name", self.name_edit)
         self.action_combo = QtWidgets.QComboBox(self.clip_box)
         self.action_combo.setToolTip("The action the clip plays")
         self.action_combo.activated.connect(lambda _i: self._prop_changed("action", self.action_combo.currentData()))
-        pytips.tag(self.action_combo, PY + "nla.set_selected(action='BoxAction')")
+        pytips.tag(self.action_combo, PY + "nla.set_strip(action=None)   # the picked clip")
         g.addRow("Action", self.action_combo)
         spin("frame_start", "Start", -1e6, 1e6, tip="First frame of the clip (moves it)")
         spin("frame_end", "End", -1e6, 1e6, tip="Last frame of the clip (changes the played part of the action)")
@@ -977,13 +1018,13 @@ class NlaEditor(QtWidgets.QWidget):
         tg = QtWidgets.QFormLayout(self.track_box)
         self.track_name = QtWidgets.QLineEdit(self.track_box)
         self.track_name.editingFinished.connect(self._track_renamed)
-        pytips.tag(self.track_name, PY + "nla.set_track('Box', 'NlaTrack', name='Base')")
+        pytips.tag(self.track_name, PY + "nla.set_track(name='Base')   # the picked track")
         tg.addRow("Name", self.track_name)
         self.track_checks = {}
         for k, label in (("mute", "Mute"), ("solo", "Solo"), ("lock", "Lock")):
             c = QtWidgets.QCheckBox(label, self.track_box)
             c.toggled.connect(lambda on, kk=k: self._track_flag(kk, on))
-            pytips.tag(c, PY + f"nla.set_track('Box', 'NlaTrack', {k}=True)")
+            pytips.tag(c, PY + f"nla.set_track({k}=True)   # the picked track")
             tg.addRow("", c)
             self.track_checks[k] = c
         lay.addWidget(self.track_box)
@@ -993,7 +1034,7 @@ class NlaEditor(QtWidgets.QWidget):
         self.owner_action.setToolTip("The action evaluated on top of the tracks (Blender's action line)")
         self.owner_action.activated.connect(lambda _i: self.set_action(self._owner_label_now(),
                                                                        self.owner_action.currentData()))
-        pytips.tag(self.owner_action, PY + "nla.set_action('Box', 'BoxAction')")
+        pytips.tag(self.owner_action, PY + "nla.set_action(action='')   # the picked object")
         og.addRow("Action", self.owner_action)
         self.owner_blend = QtWidgets.QComboBox(self.owner_box)
         for v, t in BLEND_TYPES:
@@ -1047,6 +1088,7 @@ class NlaEditor(QtWidgets.QWidget):
             self.tweak_btn.setChecked(tw)
             self.tweak_btn.blockSignals(False)
         self._fill_props()
+        self._retag()
         self.view.update()
 
     def owner_by_label(self, label):
@@ -1054,6 +1096,46 @@ class NlaEditor(QtWidgets.QWidget):
             if o.label == label:
                 return o
         return None
+
+    def _names(self):
+        return ", ".join(repr(o.label) for o in self.owners) or "none – select an animated object"
+
+    def _need_owner(self, owner):
+        """The owner's ref (default: the picked one); LookupError with the listed names when unknown."""
+        owner = owner if owner is not None else self._owner_label_now()
+        ref = self._ref(owner) if owner is not None else None
+        if ref is None or resolve_owner(ref) is None:
+            raise LookupError(f"Nonlinear Animation: no object {owner!r} – listed: {self._names()}")
+        return owner, ref
+
+    def _need_track(self, owner, track):
+        """(owner label, track name, NlaTrack) – default: the picked track."""
+        if track is None and owner is None:
+            p = self._picked()
+            if p:
+                owner, track = p[0], p[1]
+        owner, ref = self._need_owner(owner)
+        ad = anim_data(ref)
+        if track is None and ad is not None and ad.nla_tracks.active is not None:
+            track = ad.nla_tracks.active.name
+        t = ad.nla_tracks.get(track) if (ad is not None and track is not None) else None
+        if t is None:
+            have = ", ".join(repr(x.name) for x in ad.nla_tracks) if ad is not None else ""
+            raise LookupError(f"Nonlinear Animation: {owner!r} has no track {track!r} – tracks: {have or 'none'}")
+        return owner, track, t
+
+    def _need_strip(self, owner, track, strip):
+        if strip is None and owner is None and track is None:
+            sel = self.selected()
+            if sel:
+                owner, track, strip = sel[-1]
+        owner, track, t = self._need_track(owner, track)
+        s = t.strips.get(strip) if strip is not None else None
+        if s is None:
+            have = ", ".join(repr(x.name) for x in t.strips)
+            raise LookupError(f"Nonlinear Animation: track {track!r} of {owner!r} has no clip {strip!r} – "
+                              f"clips: {have or 'none'}")
+        return s
 
     def _ref(self, owner):
         o = self.owner_by_label(owner) if isinstance(owner, str) else None
@@ -1161,6 +1243,45 @@ class NlaEditor(QtWidgets.QWidget):
         finally:
             self._filling = False
 
+    def _retag(self):
+        """Python tooltips with the real names / values of this scene (a tag must run by itself)."""
+        p = self._picked()
+        owner = self._owner_label_now()
+        o = self.owner_by_label(owner) if owner else None
+        own = f"{owner!r}" if owner else ""
+        acts = sorted(a.name for a in bpy.data.actions)
+        pytips.tag(self.push_btn, PY + (f"nla.push_down({own})" if o is not None and o.action else "nla.push_down()"))
+        pytips.tag(self.add_clip_btn, PY + (f"nla.add_clip({own}, {acts[0]!r})" if (owner and acts)
+                                            else "nla.add_clip()   # the picked object, the first action"))
+        pytips.tag(self.add_track_btn, PY + f"nla.add_track({own})")
+        pytips.tag(self.add_layer_btn, PY + f"nla.add_layer({own})")
+        s = self.copy_of(*p) if p and p[2] else None
+        if s is not None:
+            vals = {"frame_start": s.start, "frame_end": s.end, "action_frame_start": s.astart,
+                    "action_frame_end": s.aend, "scale": s.scale, "repeat": s.repeat, "blend_in": s.bin,
+                    "blend_out": s.bout, "influence": s.influence, "use_auto_blend": not s.auto,
+                    "use_reverse": not s.reverse, "use_sync_length": not s.sync, "mute": not s.mute,
+                    "use_animated_influence": not s.anim_infl, "blend_type": s.blend, "extrapolation": s.extrap}
+            for k, v in vals.items():
+                v = round(v, 4) if isinstance(v, float) else v
+                pytips.tag(self.f[k], PY + f"nla.set_strip({p[0]!r}, {p[1]!r}, {p[2]!r}, {k}={v!r})")
+            pytips.tag(self.name_edit, PY + f"nla.set_strip({p[0]!r}, {p[1]!r}, {p[2]!r}, name={s.name!r})")
+            pytips.tag(self.action_combo, PY + f"nla.set_strip({p[0]!r}, {p[1]!r}, {p[2]!r}, action={s.action!r})")
+        if p:
+            t = next((t for t in o.tracks if t.name == p[1]), None) if o is not None and o.label == p[0] else None
+            if t is None:
+                oo = self.owner_by_label(p[0])
+                t = next((t for t in oo.tracks if t.name == p[1]), None) if oo else None
+            if t is not None:
+                pytips.tag(self.track_name, PY + f"nla.set_track({p[0]!r}, {p[1]!r}, name={t.name!r})")
+                for k, now in (("mute", t.mute), ("solo", t.solo), ("lock", t.lock)):
+                    pytips.tag(self.track_checks[k], PY + f"nla.set_track({p[0]!r}, {p[1]!r}, {k}={not now})")
+        if o is not None:
+            pytips.tag(self.owner_action, PY + f"nla.set_action({own}, {(o.action or '')!r})")
+            pytips.tag(self.owner_blend, PY + f"nla.set_action_props({own}, action_blend_type={o.blend!r})")
+            pytips.tag(self.owner_infl, PY + f"nla.set_action_props({own}, action_influence={round(o.influence, 4)!r})")
+            pytips.tag(self.owner_nla, PY + f"nla.set_action_props({own}, use_nla={not o.use_nla})")
+
     def _prop_changed(self, key, value):
         if self._filling:
             return
@@ -1183,15 +1304,23 @@ class NlaEditor(QtWidgets.QWidget):
     def _owner_prop(self, key, value):
         if self._filling:
             return
-        ad = anim_data(self._ref(self._owner_label_now()) or ())
-        if ad is None:
-            return
         try:
-            setattr(ad, key, value)
+            self.set_action_props(**{key: value})
         except Exception as ex:
             self._say(str(ex))
-            return
-        self._done(f"NLA {key}")
+
+    def set_action_props(self, owner=None, action_blend_type=None, action_influence=None, use_nla=None):
+        """The active action's blend (REPLACE, COMBINE, ADD …) / influence, and whether the tracks are
+        evaluated (use_nla) – of owner (default: the picked object)."""
+        owner, ref = self._need_owner(owner)
+        idb = resolve_owner(ref)
+        ad = idb.animation_data or idb.animation_data_create()
+        for k, v in (("action_blend_type", action_blend_type), ("action_influence", action_influence),
+                     ("use_nla", use_nla)):
+            if v is not None:
+                setattr(ad, k, v)
+        self._done("NLA Action Settings")
+        return True
 
     # --- helpers
     def _say(self, text):
@@ -1230,10 +1359,11 @@ class NlaEditor(QtWidgets.QWidget):
             self.refresh()
 
     def select(self, owner, track, strip, add=False, toggle=False):
-        """Selects a clip (owner label like 'Box', track name, clip name); add keeps the others."""
+        """Selects a clip (owner label as listed, track name, clip name); add keeps the others."""
         ref = self._ref(owner)
         s = get_strip(ref, track, strip)
         if s is None:
+            self._need_strip(owner, track, strip)          # raises with the names that exist
             return False
         if not add:
             self.deselect_all(refresh=False)
@@ -1261,6 +1391,7 @@ class NlaEditor(QtWidgets.QWidget):
         ad = anim_data(ref)
         t = ad.nla_tracks.get(track) if ad else None
         if t is None:
+            self._need_track(owner, track)                 # raises with the names that exist
             return False
         if add:
             t.select = not t.select
@@ -1311,7 +1442,7 @@ class NlaEditor(QtWidgets.QWidget):
 
     def push_down(self, owner=None):
         """Makes the active action of owner (default: every listed object with one) a clip on a new top track."""
-        targets = [self._ref(owner)] if owner else [o.ref for o in self.owners if o.action and not o.tweak]
+        targets = [self._need_owner(owner)[1]] if owner else [o.ref for o in self.owners if o.action and not o.tweak]
         n = 0
         for ref in targets:
             ad = anim_data(ref)
@@ -1342,11 +1473,8 @@ class NlaEditor(QtWidgets.QWidget):
 
     def add_track(self, owner=None, name=None):
         """Adds a track above the picked one (or on top) of owner (default: the picked / first object)."""
-        owner = owner or self._owner_label_now()
-        ref = self._ref(owner)
-        idb = resolve_owner(ref) if ref else None
-        if idb is None:
-            return None
+        owner, ref = self._need_owner(owner)
+        idb = resolve_owner(ref)
         ad = idb.animation_data or idb.animation_data_create()
         p = self._picked()
         prev = ad.nla_tracks.get(p[1]) if p and p[0] == owner else None
@@ -1357,14 +1485,20 @@ class NlaEditor(QtWidgets.QWidget):
         self._done("Add Track")
         return nm
 
-    def add_clip(self, owner, action, frame=None, track=None):
-        """Adds action as a clip of owner at frame (default: the current frame) on track (default: the picked
-        track of that object if there is room, else a new track). Returns the clip name."""
-        ref = self._ref(owner)
-        idb = resolve_owner(ref) if ref else None
-        act = bpy.data.actions.get(action) if isinstance(action, str) else action
-        if idb is None or act is None:
-            return None
+    def add_clip(self, owner=None, action=None, frame=None, track=None):
+        """Adds action (default: the first action of the file) as a clip of owner (default: the picked object)
+        at frame (default: the current frame) on track (default: the picked track of that object if there is
+        room, else a new track). Returns the clip name."""
+        owner, ref = self._need_owner(owner)
+        idb = resolve_owner(ref)
+        if action is None:
+            acts = sorted(bpy.data.actions, key=lambda a: a.name)
+            act = acts[0] if acts else None
+        else:
+            act = bpy.data.actions.get(action) if isinstance(action, str) else action
+        if act is None:
+            raise LookupError(f"Nonlinear Animation: no action {action!r} – actions: "
+                              f"{', '.join(repr(a.name) for a in bpy.data.actions) or 'none'}")
         ad = idb.animation_data or idb.animation_data_create()
         start = int(round(bpy.context.scene.frame_current if frame is None else frame))
         t = ad.nla_tracks.get(track) if track else ad.nla_tracks.active
@@ -1409,11 +1543,8 @@ class NlaEditor(QtWidgets.QWidget):
     def add_layer(self, owner=None, blend="ADD"):
         """Maya's Animation Layer: a new top track with an empty action (blend Add) over the scene range, opened
         in tweak mode so new keys go into it. Returns the clip name."""
-        owner = owner or self._owner_label_now()
-        ref = self._ref(owner)
-        idb = resolve_owner(ref) if ref else None
-        if idb is None:
-            return None
+        owner, ref = self._need_owner(owner)
+        idb = resolve_owner(ref)
         ad = idb.animation_data or idb.animation_data_create()
         if ad.use_tweak_mode:
             ad.use_tweak_mode = False
@@ -1451,12 +1582,13 @@ class NlaEditor(QtWidgets.QWidget):
         self._say(f"{t.name}: keys you set now go into {act.name} (Tweak – click Tweak again to stop)")
         return nm
 
-    def set_action(self, owner, action):
-        """Sets the active action of owner ('' / None = no action)."""
-        ref = self._ref(owner)
-        idb = resolve_owner(ref) if ref else None
-        if idb is None:
-            return False
+    def set_action(self, owner=None, action=""):
+        """Sets the active action of owner (default: the picked object; '' / None = no action)."""
+        owner, ref = self._need_owner(owner)
+        idb = resolve_owner(ref)
+        if action and bpy.data.actions.get(action) is None:
+            raise LookupError(f"Nonlinear Animation: no action {action!r} – actions: "
+                              f"{', '.join(repr(a.name) for a in bpy.data.actions) or 'none'}")
         ad = idb.animation_data or idb.animation_data_create()
         try:
             ad.action = bpy.data.actions.get(action) if action else None
@@ -1466,11 +1598,9 @@ class NlaEditor(QtWidgets.QWidget):
         self._done("Set Action")
         return True
 
-    def set_track(self, owner, track, name=None, mute=None, solo=None, lock=None):
-        """Renames / mutes / solos / locks a track."""
-        t = get_track(self._ref(owner), track)
-        if t is None:
-            return False
+    def set_track(self, owner=None, track=None, name=None, mute=None, solo=None, lock=None):
+        """Renames / mutes / solos / locks a track (default: the picked track)."""
+        owner, track, t = self._need_track(owner, track)
         if name is not None:
             t.name = name
         if mute is not None:
@@ -1482,13 +1612,11 @@ class NlaEditor(QtWidgets.QWidget):
         self._done("Edit Track")
         return True
 
-    def set_strip(self, owner, track, strip, **props):
+    def set_strip(self, owner=None, track=None, strip=None, **props):
         """Sets clip properties: name, action, frame_start (moves the clip), frame_end, action_frame_start,
         action_frame_end, scale, repeat, blend_in, blend_out, use_auto_blend, blend_type, extrapolation,
-        influence, use_animated_influence, use_reverse, use_sync_length, mute."""
-        s = get_strip(self._ref(owner), track, strip)
-        if s is None:
-            return False
+        influence, use_animated_influence, use_reverse, use_sync_length, mute. Default: the picked clip."""
+        s = self._need_strip(owner, track, strip)
         ok = self._apply(s, props)
         self._done("Edit Clip")
         return ok

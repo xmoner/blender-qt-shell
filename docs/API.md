@@ -4870,8 +4870,9 @@ The methods below belong to the object you get with `nla = qt_shell.api.nla()`.
 | [`NlaEditor.set_selected`](#nlaeditorset_selected) | Sets properties (see set_strip) on every selected clip. |
 | [`NlaEditor.move_selected`](#nlaeditormove_selected) | Moves the selected clips by frames, and by tracks down (+) / up (−) on screen within their object. |
 | [`NlaEditor.edge_edit`](#nlaeditoredge_edit) | What dragging a clip edge does: how = trim (the played part of the action), scale or repeat (loop); side = left / right. |
-| [`NlaEditor.set_track`](#nlaeditorset_track) | Renames / mutes / solos / locks a track. |
+| [`NlaEditor.set_track`](#nlaeditorset_track) | Renames / mutes / solos / locks a track (default: the picked track). |
 | [`NlaEditor.set_action`](#nlaeditorset_action) | Sets the active action of owner ('' = none). |
+| [`NlaEditor.set_action_props`](#nlaeditorset_action_props) | The active action's blend mode / influence, and whether the tracks are evaluated (use_nla) – of owner (default: the picked object). |
 | [`NlaEditor.tweak`](#nlaeditortweak) | True: edit the picked clip's action (Blender's tweak mode – keys go into it); False: stop. |
 | [`NlaEditor.split_selected`](#nlaeditorsplit_selected) | Splits the selected clips at the current frame. |
 | [`NlaEditor.duplicate_selected`](#nlaeditorduplicate_selected) | Duplicates the selected clips. |
@@ -5022,7 +5023,7 @@ nla.add_track(box, 'Extra')
 
 #### NlaEditor.add_clip
 
-**Synopsis:** `NlaEditor.add_clip(owner, action, frame=None, track=None)`  
+**Synopsis:** `NlaEditor.add_clip(owner=None, action=None, frame=None, track=None)`  
 **Returns:** str
 
 Adds an action as a clip at frame (default: the current frame) on track (default: the picked one if there is room, else a new track). Returns the clip name.
@@ -5186,7 +5187,7 @@ print(nla.selected())
 
 #### NlaEditor.set_strip
 
-**Synopsis:** `NlaEditor.set_strip(owner, track, strip, **props)`  
+**Synopsis:** `NlaEditor.set_strip(owner=None, track=None, strip=None, **props)`  
 **Returns:** bool
 
 Sets clip properties: name, action, frame_start (moves it), frame_end, action_frame_start, action_frame_end, scale, repeat, blend_in, blend_out, use_auto_blend, blend_type, extrapolation, influence, use_reverse, use_sync_length, mute.
@@ -5305,10 +5306,10 @@ nla.edge_edit(box, track, clip, 'right', 'repeat', 23)
 
 #### NlaEditor.set_track
 
-**Synopsis:** `NlaEditor.set_track(owner, track, name=None, mute=None, solo=None, lock=None)`  
+**Synopsis:** `NlaEditor.set_track(owner=None, track=None, name=None, mute=None, solo=None, lock=None)`  
 **Returns:** bool
 
-Renames / mutes / solos / locks a track.
+Renames / mutes / solos / locks a track (default: the picked track). Unknown names raise LookupError with the names that exist.
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -5334,7 +5335,7 @@ nla.set_track(box, track, name='Base', solo=False)
 
 #### NlaEditor.set_action
 
-**Synopsis:** `NlaEditor.set_action(owner, action)`  
+**Synopsis:** `NlaEditor.set_action(owner=None, action='')`  
 **Returns:** bool
 
 Sets the active action of owner ('' = none).
@@ -5356,6 +5357,33 @@ nla = qt_shell.api.nla(show=True)
 nla.refresh()
 nla.set_action(box, '')
 nla.set_action(box, act)
+```
+
+#### NlaEditor.set_action_props
+
+**Synopsis:** `NlaEditor.set_action_props(owner=None, action_blend_type=None, action_influence=None, use_nla=None)`  
+**Returns:** bool
+
+The active action's blend mode / influence, and whether the tracks are evaluated (use_nla) – of owner (default: the picked object).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `action_blend_type` | str or None | REPLACE, COMBINE, ADD, SUBTRACT, MULTIPLY. |
+| `action_influence` | float or None | 0 … 1. |
+| `use_nla` | bool or None | NLA on. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.set_action_props(box, action_blend_type='ADD', action_influence=0.5)
 ```
 
 #### NlaEditor.tweak

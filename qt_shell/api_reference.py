@@ -1234,7 +1234,7 @@ C("nla_editor.NlaEditor.add_track", "nla", "add_track(owner=None, name=None)", "
   [("owner", "str or None", "Object name."), ("name", "str or None", "Track name.")],
   example=NLA + "nla.add_track(box, 'Extra')")
 
-C("nla_editor.NlaEditor.add_clip", "nla", "add_clip(owner, action, frame=None, track=None)", "str",
+C("nla_editor.NlaEditor.add_clip", "nla", "add_clip(owner=None, action=None, frame=None, track=None)", "str",
   "Adds an action as a clip at frame (default: the current frame) on track (default: the picked one if there is "
   "room, else a new track). Returns the clip name.",
   [("owner", "str", "Object name."), ("action", "str", "Action name."), ("frame", "float or None", "Start frame."),
@@ -1264,7 +1264,7 @@ C("nla_editor.NlaEditor.selected_tracks", "nla", "selected_tracks()", "list of (
 C("nla_editor.NlaEditor.selected", "nla", "selected()", "list of (str, str, str)",
   "(owner, track, clip) of the selected clips.", example=NLA_CLIP + "print(nla.selected())")
 
-C("nla_editor.NlaEditor.set_strip", "nla", "set_strip(owner, track, strip, **props)", "bool",
+C("nla_editor.NlaEditor.set_strip", "nla", "set_strip(owner=None, track=None, strip=None, **props)", "bool",
   "Sets clip properties: name, action, frame_start (moves it), frame_end, action_frame_start, action_frame_end, "
   "scale, repeat, blend_in, blend_out, use_auto_blend, blend_type, extrapolation, influence, use_reverse, "
   "use_sync_length, mute.", [("props", "keywords", "Clip properties.")],
@@ -1284,13 +1284,20 @@ C("nla_editor.NlaEditor.edge_edit", "nla", "edge_edit(owner, track, strip, side,
                     ("frames", "float", "Frames the edge moves.")],
   example=NLA_CLIP + "nla.edge_edit(box, track, clip, 'right', 'repeat', 23)")
 
-C("nla_editor.NlaEditor.set_track", "nla", "set_track(owner, track, name=None, mute=None, solo=None, lock=None)",
-  "bool", "Renames / mutes / solos / locks a track.", [("track", "str", "Track name.")],
+C("nla_editor.NlaEditor.set_track", "nla", "set_track(owner=None, track=None, name=None, mute=None, solo=None, lock=None)",
+  "bool", "Renames / mutes / solos / locks a track (default: the picked track). Unknown names raise LookupError with the names that exist.", [("track", "str", "Track name.")],
   example=NLA_CLIP + "nla.set_track(box, track, name='Base', solo=False)")
 
-C("nla_editor.NlaEditor.set_action", "nla", "set_action(owner, action)", "bool",
+C("nla_editor.NlaEditor.set_action", "nla", "set_action(owner=None, action='')", "bool",
   "Sets the active action of owner ('' = none).", [("action", "str", "Action name or ''.")],
   example=NLA + "nla.set_action(box, '')\nnla.set_action(box, act)")
+
+C("nla_editor.NlaEditor.set_action_props", "nla",
+  "set_action_props(owner=None, action_blend_type=None, action_influence=None, use_nla=None)", "bool",
+  "The active action's blend mode / influence, and whether the tracks are evaluated (use_nla) – of owner "
+  "(default: the picked object).", [("action_blend_type", "str or None", "REPLACE, COMBINE, ADD, SUBTRACT, MULTIPLY."),
+                                    ("action_influence", "float or None", "0 … 1."), ("use_nla", "bool or None", "NLA on.")],
+  example=NLA + "nla.set_action_props(box, action_blend_type='ADD', action_influence=0.5)")
 
 C("nla_editor.NlaEditor.tweak", "nla", "tweak(on=True)", "bool",
   "True: edit the picked clip's action (Blender's tweak mode – keys go into it); False: stop.",
