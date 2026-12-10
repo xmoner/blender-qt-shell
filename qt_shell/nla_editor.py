@@ -92,8 +92,42 @@ def get_track(ref, tname):
 
 
 def get_strip(ref, tname, sname):
-    t = get_track(ref, tname)
-    return t.strips.get(sname) if t is not None else None
+    """The strip by name – looked up on every track of that name first (Blender doesn't keep track names
+    unique), then on any track (strip names are unique per object)."""
+    ad = anim_data(ref)
+    if ad is None:
+        return None
+    for t in ad.nla_tracks:
+        if t.name == tname and t.strips.get(sname) is not None:
+            return t.strips.get(sname)
+    for t in ad.nla_tracks:
+        if t.strips.get(sname) is not None:
+            return t.strips.get(sname)
+    return None
+
+
+def unique_track_name(ad, base, track=None):
+    """base, or base.001 / .002 … when another track of the object already has that name."""
+    names = {t.name for t in ad.nla_tracks if track is None or t.as_pointer() != track.as_pointer()}
+    if base not in names:
+        return base
+    i = 1
+    while f"{base}.{i:03d}" in names:
+        i += 1
+    return f"{base}.{i:03d}"
+
+
+def dedupe_track_names(ad):
+    """Blender allows two tracks with the same name (Push Down of the same action twice, renames from Python),
+    but everything that names a track (Qt Shell, data paths nla_tracks["…"], scripts) then finds only the
+    first one. Renames the later duplicates to Name.001 … Returns how many were renamed."""
+    seen, n = set(), 0
+    for t in ad.nla_tracks:
+        if t.name in seen:
+            t.name = unique_track_name(ad, t.name, t)
+            n += 1
+        seen.add(t.name)
+    return n
 
 
 def no_hold(strip, track):
@@ -611,7 +645,8 @@ class NlaView(QtWidgets.QWidget):
                 self.ed.select(o.label, t.name, s.name, add=shift)
             gen = bridge.Flags.reload_count
             if zone == "body":
-                self._drag = {"mode": "move", "start": pos, "gen": gen, "row": row, "moved": False, "ghosts": []}
+                self._drag = {"mode": "move", "start": pos, "gen": gen, "row": row, "moved": False, "ghosts": [],
+                              "clip": (o.label, t.name, s.name), "shift": shift}
             elif zone in ("left", "right"):
                 how = "scale" if ctrl else ("repeat" if shift else "trim")
                 self._drag = {"mode": "edge", "start": pos, "gen": gen, "row": row, "strip": s.name,
@@ -750,6 +785,10 @@ class NlaView(QtWidgets.QWidget):
                     if self.clip_rect(rect, s).intersects(r):
                         hits.append((o.label, t.name, s.name))
             self.ed.select_many(hits, add=True)
+            return
+        if mode == "move" and not d.get("moved") and not d.get("shift") and d.get("clip") \
+                and d.get("gen") == bridge.Flags.reload_count:
+            self.ed.select(*d["clip"])          # a click (no drag) on one of several selected clips picks just it
             return
         if mode in ("pan", "frame") or not d.get("moved") or d.get("gen") != bridge.Flags.reload_count:
             self.update()
@@ -1113,7 +1152,12 @@ class NlaEditor(QtWidgets.QWidget):
     def refresh(self, force=False):
         """Reads the tracks and clips again (copies for painting)."""
         try:
-            self.owners = [SOwner(r) for r in owner_refs(self.only_selected)]
+            refs = owner_refs(self.only_selected)
+            for r in refs:                       # tracks are addressed by name – make the names unique
+                ad = anim_data(r)
+                if ad is not None and len({t.name for t in ad.nla_tracks}) != len(ad.nla_tracks):
+                    dedupe_track_names(ad)
+            self.owners = [SOwner(r) for r in refs]
         except Exception:
             bridge.log("NLA:\n" + traceback.format_exc(), "ERROR")
             self.owners = []
@@ -1496,7 +1540,7 @@ class NlaEditor(QtWidgets.QWidget):
             act = ad.action
             slot = getattr(ad, "action_slot", None)
             t = ad.nla_tracks.new()
-            t.name = act.name
+            t.name = unique_track_name(ad, act.name, t)
             try:
                 s = t.strips.new(act.name, int(math.floor(act.frame_range[0])), act)
                 if slot is not None:
@@ -1527,7 +1571,7 @@ class NlaEditor(QtWidgets.QWidget):
         prev = ad.nla_tracks.get(p[1]) if p and p[0] == owner else None
         t = ad.nla_tracks.new(prev=prev) if prev is not None else ad.nla_tracks.new()
         if name:
-            t.name = name
+            t.name = unique_track_name(t.id_data.animation_data, name, t)
         nm = t.name
         self._done("Add Track")
         return nm
@@ -1557,7 +1601,7 @@ class NlaEditor(QtWidgets.QWidget):
                 s = None
         if s is None:
             t = ad.nla_tracks.new()
-            t.name = act.name
+            t.name = unique_track_name(ad, act.name, t)
             s = t.strips.new(act.name, start, act)
         self._assign_slot(s, idb)
         no_hold(s, t)
@@ -1609,7 +1653,7 @@ class NlaEditor(QtWidgets.QWidget):
             self.push_down(owner)
             ad = idb.animation_data
         t = ad.nla_tracks.new()
-        t.name = f"Layer {n}"
+        t.name = unique_track_name(ad, f"Layer {n}", t)
         s = t.strips.new(act.name, sc.frame_start, act)
         self._assign_slot(s, idb)
         s.blend_type = blend
@@ -1650,7 +1694,7 @@ class NlaEditor(QtWidgets.QWidget):
         """Renames / mutes / solos / locks a track (default: the picked track)."""
         owner, track, t = self._need_track(owner, track)
         if name is not None:
-            t.name = name
+            t.name = unique_track_name(t.id_data.animation_data, name, t)
         if mute is not None:
             t.mute = bool(mute)
         if solo is not None:
