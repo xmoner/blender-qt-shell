@@ -42,6 +42,7 @@ _a("window.redo", W, "Redo", "Ctrl+Shift+Z", "Ctrl+Y")
 _a("window.search", W, "Operator Search", "F3")
 _a("window.find_all", W, "Search Menus and Buttons (Help → Search)")
 _a("window.set_driven_key", W, "Set Driven Key… (Maya)")
+_a("window.drivers", W, "Drivers (overview of every driver / driven key)")
 _a("window.render", W, "Render Image", "F12")
 _a("window.render_anim", W, "Render Animation", "Ctrl+F12")
 _a("window.render_cancel", W, "Cancel Render (while rendering)", "Esc")
@@ -297,6 +298,10 @@ _a("graph.frame_selected", GE, "Frame Selected Keys", "F")
 _a("graph.frame_all", GE, "Frame All Curves", "A", "Home")
 _a("graph.insert_keys", GE, "Insert Keys", "S", "I")
 _a("graph.delete_keys", GE, "Delete Keys", "Del", "Backspace")
+# drivers editor
+DR = "Drivers"
+_a("drv.frame", DR, "Frame the Driven-Key Curve", "F", "Home")
+_a("drv.delete_key", DR, "Delete the Selected Driven Key", "Del", "Backspace")
 # dope sheet (Blender's + Maya's Dope Sheet)
 DS = "Dope Sheet"
 _a("dope.frame_selected", DS, "Frame Selected Keys", "F")

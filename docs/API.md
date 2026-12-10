@@ -993,7 +993,7 @@ image_editor.ensure_compositor()      # compositor nodes (Render Layers → Grou
 
 Every command of the API on its own, like Maya's command documentation: synopsis, return value, description, parameters and an example you can paste into the **Console** or the **Text editor**. The same text appears in the Text editor's **Quick Help** (F1 on a name). The examples use `C:/out/…` and `C:/clips/…` for files – change the paths to yours. Every example marked ✔ is run by an automatic test in Blender 5.2.
 
-[Window and status bar](#15-window-and-status-bar) · [Docks (panels)](#15-docks-panels) · [Menu items and shortcuts](#15-menu-items-and-shortcuts) · [3D views](#15-3d-views) · [Viewport layout](#15-viewport-layout) · [Overlays](#15-overlays) · [Events](#15-events) · [Ownership and cleanup](#15-ownership-and-cleanup) · [Toolbar tools and operators](#15-toolbar-tools-and-operators) · [Scripts (qt_shell.scripts)](#15-scripts-qt_shellscripts) · [Shelf files (qt_shell.shelf)](#15-shelf-files-qt_shellshelf) · [Timeline](#15-timeline) · [Outliner](#15-outliner) · [Graph editor](#15-graph-editor) · [Dope Sheet](#15-dope-sheet) · [Set Driven Key](#15-set-driven-key) · [UV editor](#15-uv-editor) · [Render View](#15-render-view) · [Animation Player](#15-animation-player) · [Image editor](#15-image-editor) · [Video Sequencer](#15-video-sequencer) · [Spreadsheet](#15-spreadsheet) · [Blue Pencil, burn-in and annotations](#15-blue-pencil-burn-in-and-annotations) · [Updates](#15-updates)
+[Window and status bar](#15-window-and-status-bar) · [Docks (panels)](#15-docks-panels) · [Menu items and shortcuts](#15-menu-items-and-shortcuts) · [3D views](#15-3d-views) · [Viewport layout](#15-viewport-layout) · [Overlays](#15-overlays) · [Events](#15-events) · [Ownership and cleanup](#15-ownership-and-cleanup) · [Toolbar tools and operators](#15-toolbar-tools-and-operators) · [Scripts (qt_shell.scripts)](#15-scripts-qt_shellscripts) · [Shelf files (qt_shell.shelf)](#15-shelf-files-qt_shellshelf) · [Timeline](#15-timeline) · [Outliner](#15-outliner) · [Graph editor](#15-graph-editor) · [Dope Sheet](#15-dope-sheet) · [Set Driven Key](#15-set-driven-key) · [Drivers](#15-drivers) · [UV editor](#15-uv-editor) · [Render View](#15-render-view) · [Animation Player](#15-animation-player) · [Image editor](#15-image-editor) · [Video Sequencer](#15-video-sequencer) · [Spreadsheet](#15-spreadsheet) · [Blue Pencil, burn-in and annotations](#15-blue-pencil-burn-in-and-annotations) · [Updates](#15-updates)
 
 ### 15 Window and status bar
 
@@ -4214,6 +4214,616 @@ sdk.key()                                       # Ctrl Z 0 → Door rotation 0
 ctrl.location.z = 1; door.rotation_euler.z = 1.57
 sdk.key()                                       # Ctrl Z 1 → Door rotation 90°
 sdk.select_in_scene("driven")
+```
+
+### 15 Drivers
+
+The methods below belong to the object you get with `drv = qt_shell.api.drivers()`.
+
+| Command | Description |
+|---|---|
+| [`drivers`](#drivers) | The Drivers editor: every driver / driven key of the scene – what drives what, its keys and curve (Window → Drivers, Timeline → Keying → Drivers…). |
+| [`DriversEditor.refresh`](#driverseditorrefresh) | Reads the drivers again. |
+| [`DriversEditor.set_only_selected`](#driverseditorset_only_selected) | Only the drivers of the selected objects (their data, shape keys, materials) or of every object of the scene. |
+| [`DriversEditor.set_filter`](#driverseditorset_filter) | Shows only drivers whose driven attribute, owner or driver contains text. |
+| [`DriversEditor.entries_info`](#driverseditorentries_info) | The listed drivers: owner, attribute, path, index, driver (what drives it), keys (driven keys), state (OK / invalid / muted). |
+| [`DriversEditor.pick`](#driverseditorpick) | Picks a driver by its labels as listed. |
+| [`DriversEditor.insert_key`](#driverseditorinsert_key) | Adds a driven key at driver value x; y = driven value (default: the curve's value there). |
+| [`DriversEditor.move_key`](#driverseditormove_key) | Sets a key's driver value and / or driven value (display units). |
+| [`DriversEditor.delete_key`](#driverseditordelete_key) | Deletes a driven key (default: the selected one). |
+| [`DriversEditor.keys`](#driverseditorkeys) | The picked driver's keys (Blender units – radians). |
+| [`DriversEditor.set_tangents`](#driverseditorset_tangents) | Tangents of a key (default: the selected one, all when none is selected). |
+| [`DriversEditor.set_infinity`](#driverseditorset_infinity) | Before the first / after the last key (Maya's Pre / Post Infinity). |
+| [`DriversEditor.set_type`](#driverseditorset_type) | The driver type. |
+| [`DriversEditor.set_expression`](#driverseditorset_expression) | The expression of a Scripted Expression driver. |
+| [`DriversEditor.add_variable`](#driverseditoradd_variable) | Adds a variable reading the active object. |
+| [`DriversEditor.remove_variable`](#driverseditorremove_variable) | Removes a variable (default: the selected one, else the last). |
+| [`DriversEditor.set_variable`](#driverseditorset_variable) | Changes a variable: name, type, target object, bone, channel (LOC_X … SCALE_AVG), space (TRANSFORM_SPACE / LOCAL_SPACE / WORLD_SPACE) or data path (Single Property). |
+| [`DriversEditor.set_mute`](#driverseditorset_mute) | Mutes / unmutes the picked driver (None toggles). |
+| [`DriversEditor.remove_driver`](#driverseditorremove_driver) | Removes the picked driver; the attribute keeps its value. |
+| [`DriversEditor.select_in_scene`](#driverseditorselect_in_scene) | Selects the driver's object / bone (driver) or the driven one (driven). |
+| [`DriversEditor.edit_in_set_driven_key`](#driverseditoredit_in_set_driven_key) | Opens Set Driven Key with this driver's source and driven attribute loaded. |
+| [`DriversEditor.frame`](#driverseditorframe) | Frames the curve. |
+
+#### drivers
+
+**Synopsis:** `qt_shell.api.drivers(show=False)`  
+**Returns:** DriversEditor or None
+
+The Drivers editor: every driver / driven key of the scene – what drives what, its keys and curve (Window → Drivers, Timeline → Keying → Drivers…). show=True opens its dock.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `show` | bool | Open (raise) the dock. |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+
+drv = qt_shell.api.drivers(show=True)
+drv.refresh()
+```
+
+#### DriversEditor.refresh
+
+**Synopsis:** `DriversEditor.refresh(force=False)`  
+**Returns:** None
+
+Reads the drivers again.
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+drv.refresh(force=True)
+```
+
+#### DriversEditor.set_only_selected
+
+**Synopsis:** `DriversEditor.set_only_selected(on=True)`  
+**Returns:** None
+
+Only the drivers of the selected objects (their data, shape keys, materials) or of every object of the scene.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `on` | bool | Only Selected on / off. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+drv.set_only_selected(True)
+```
+
+#### DriversEditor.set_filter
+
+**Synopsis:** `DriversEditor.set_filter(text="")`  
+**Returns:** None
+
+Shows only drivers whose driven attribute, owner or driver contains text.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `text` | str | Part of a name, e.g. "Rotate" or an object name. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+drv.set_filter("Door")
+```
+
+#### DriversEditor.entries_info
+
+**Synopsis:** `DriversEditor.entries_info()`  
+**Returns:** list of dict
+
+The listed drivers: owner, attribute, path, index, driver (what drives it), keys (driven keys), state (OK / invalid / muted).
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+for d in drv.entries_info():
+    print(d["owner"], d["attribute"], "<-", d["driver"], d["state"])
+```
+
+#### DriversEditor.pick
+
+**Synopsis:** `DriversEditor.pick(owner, attribute)`  
+**Returns:** bool
+
+Picks a driver by its labels as listed.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `owner` | str | e.g. "Door", "Rig : hand.L", "Face · Shape Keys". |
+| `attribute` | str | e.g. "Rotate Z", "Shape: Smile". |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+drv.pick("Door", "Rotate Z")
+```
+
+#### DriversEditor.insert_key
+
+**Synopsis:** `DriversEditor.insert_key(x, y=None)`  
+**Returns:** int or None
+
+Adds a driven key at driver value x; y = driven value (default: the curve's value there). Display units: degrees for rotations. Returns the key's index.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `x` | float | Driver value. |
+| `y` | float or None | Driven value. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+drv.insert_key(0, 0)
+drv.insert_key(1, 90)
+print(drv.keys())
+```
+
+#### DriversEditor.move_key
+
+**Synopsis:** `DriversEditor.move_key(index, x=None, y=None)`  
+**Returns:** bool
+
+Sets a key's driver value and / or driven value (display units).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `index` | int | Key index. |
+| `x` | float or None | Driver value. |
+| `y` | float or None | Driven value. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+drv.insert_key(1, 90)
+drv.move_key(0, y=45)
+```
+
+#### DriversEditor.delete_key
+
+**Synopsis:** `DriversEditor.delete_key(index=None)`  
+**Returns:** bool
+
+Deletes a driven key (default: the selected one).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `index` | int or None | Key index. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+drv.insert_key(1, 90)
+drv.delete_key(0)
+```
+
+#### DriversEditor.keys
+
+**Synopsis:** `DriversEditor.keys()`  
+**Returns:** list of (float, float)
+
+The picked driver's keys (Blender units – radians).
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+print(drv.keys())
+```
+
+#### DriversEditor.set_tangents
+
+**Synopsis:** `DriversEditor.set_tangents(tangent, index=None)`  
+**Returns:** bool
+
+Tangents of a key (default: the selected one, all when none is selected).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `tangent` | str | SPLINE, LINEAR, FLAT or STEPPED. |
+| `index` | int or None | Key index. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+drv.insert_key(0, 0); drv.insert_key(1, 90)
+drv.set_tangents("LINEAR", index=0)
+```
+
+#### DriversEditor.set_infinity
+
+**Synopsis:** `DriversEditor.set_infinity(mode)`  
+**Returns:** bool
+
+Before the first / after the last key (Maya's Pre / Post Infinity).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `mode` | str | CONSTANT or LINEAR. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+drv.set_infinity("LINEAR")
+```
+
+#### DriversEditor.set_type
+
+**Synopsis:** `DriversEditor.set_type(kind)`  
+**Returns:** bool
+
+The driver type.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `kind` | str | SUM, AVERAGE, MIN, MAX or SCRIPTED. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+drv.set_type("SCRIPTED")
+drv.set_expression("var * 2")
+```
+
+#### DriversEditor.set_expression
+
+**Synopsis:** `DriversEditor.set_expression(text)`  
+**Returns:** bool
+
+The expression of a Scripted Expression driver.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `text` | str | Python expression with the variable names. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+drv.set_type("SCRIPTED")
+drv.set_expression("var * 0.5")
+```
+
+#### DriversEditor.add_variable
+
+**Synopsis:** `DriversEditor.add_variable(kind="TRANSFORMS")`  
+**Returns:** bool
+
+Adds a variable reading the active object.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `kind` | str | TRANSFORMS, SINGLE_PROP, ROTATION_DIFF, LOC_DIFF. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+drv.add_variable("TRANSFORMS")
+```
+
+#### DriversEditor.remove_variable
+
+**Synopsis:** `DriversEditor.remove_variable(index=None)`  
+**Returns:** bool
+
+Removes a variable (default: the selected one, else the last).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `index` | int or None | Variable index. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+drv.add_variable()
+drv.remove_variable(1)
+```
+
+#### DriversEditor.set_variable
+
+**Synopsis:** `DriversEditor.set_variable(index, name=None, type=None, target=None, bone=None, channel=None, space=None, path=None)`  
+**Returns:** bool
+
+Changes a variable: name, type, target object, bone, channel (LOC_X … SCALE_AVG), space (TRANSFORM_SPACE / LOCAL_SPACE / WORLD_SPACE) or data path (Single Property).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `index` | int | Variable index. |
+| `channel` | str or None | e.g. ROT_X. |
+| `space` | str or None | e.g. WORLD_SPACE. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+drv.set_variable(0, channel="LOC_X")
+```
+
+#### DriversEditor.set_mute
+
+**Synopsis:** `DriversEditor.set_mute(on=None)`  
+**Returns:** bool
+
+Mutes / unmutes the picked driver (None toggles).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `on` | bool or None | Mute. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+drv.set_mute(True)
+drv.set_mute(False)
+```
+
+#### DriversEditor.remove_driver
+
+**Synopsis:** `DriversEditor.remove_driver()`  
+**Returns:** bool
+
+Removes the picked driver; the attribute keeps its value.
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+drv.remove_driver()
+```
+
+#### DriversEditor.select_in_scene
+
+**Synopsis:** `DriversEditor.select_in_scene(which="driver")`  
+**Returns:** int
+
+Selects the driver's object / bone (driver) or the driven one (driven).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `which` | str | driver or driven. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+drv.select_in_scene("driver")
+```
+
+#### DriversEditor.edit_in_set_driven_key
+
+**Synopsis:** `DriversEditor.edit_in_set_driven_key()`  
+**Returns:** SetDrivenKey or None
+
+Opens Set Driven Key with this driver's source and driven attribute loaded.
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+sdk = drv.edit_in_set_driven_key()
+sdk.close()
+```
+
+#### DriversEditor.frame
+
+**Synopsis:** `DriversEditor.frame()`  
+**Returns:** None
+
+Frames the curve.
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+drv.frame()
 ```
 
 ### 15 UV editor

@@ -27,6 +27,7 @@ GROUPS = [
     ("graph", "Graph editor"),
     ("dope", "Dope Sheet"),
     ("sdk", "Set Driven Key"),
+    ("drivers", "Drivers"),
     ("uv", "UV editor"),
     ("render", "Render View"),
     ("player", "Animation Player"),
@@ -1186,6 +1187,113 @@ C("setdrivenkey.SetDrivenKey.select_in_scene", "sdk", 'select_in_scene(which="dr
   "Selects the driver or the driven objects / bones.",
   [("which", "str", "driver or driven.")],
   example=SDK + 'sdk.select_in_scene("driven")')
+
+# =========================================================================================== drivers
+DRV = '''import bpy, qt_shell
+
+bpy.ops.object.empty_add(location=(0, 0, 0)); ctrl = bpy.context.object; ctrl.name = "Ctrl"
+bpy.ops.mesh.primitive_cube_add(location=(3, 0, 0)); door = bpy.context.object; door.name = "Door"
+fc = door.driver_add("rotation_euler", 2)
+v = fc.driver.variables.new(); v.type = "TRANSFORMS"
+v.targets[0].id = ctrl; v.targets[0].transform_type = "LOC_Z"; v.targets[0].transform_space = "TRANSFORM_SPACE"
+drv = qt_shell.api.drivers(show=True)
+drv.set_only_selected(False)
+drv.pick("Door", "Rotate Z")
+'''
+
+C("api.drivers", "drivers", "drivers(show=False)", "DriversEditor or None",
+  "The Drivers editor: every driver / driven key of the scene – what drives what, its keys and curve "
+  "(Window → Drivers, Timeline → Keying → Drivers…). show=True opens its dock.",
+  [("show", "bool", "Open (raise) the dock.")],
+  example="import qt_shell\n\ndrv = qt_shell.api.drivers(show=True)\ndrv.refresh()")
+
+C("drivers_editor.DriversEditor.refresh", "drivers", "refresh(force=False)", "None",
+  "Reads the drivers again.", example=DRV + "drv.refresh(force=True)")
+
+C("drivers_editor.DriversEditor.set_only_selected", "drivers", "set_only_selected(on=True)", "None",
+  "Only the drivers of the selected objects (their data, shape keys, materials) or of every object of the scene.",
+  [("on", "bool", "Only Selected on / off.")], example=DRV + "drv.set_only_selected(True)")
+
+C("drivers_editor.DriversEditor.set_filter", "drivers", 'set_filter(text="")', "None",
+  "Shows only drivers whose driven attribute, owner or driver contains text.",
+  [("text", "str", "Part of a name, e.g. \"Rotate\" or an object name.")], example=DRV + 'drv.set_filter("Door")')
+
+C("drivers_editor.DriversEditor.entries_info", "drivers", "entries_info()", "list of dict",
+  "The listed drivers: owner, attribute, path, index, driver (what drives it), keys (driven keys), state "
+  "(OK / invalid / muted).",
+  example=DRV + "for d in drv.entries_info():\n    print(d[\"owner\"], d[\"attribute\"], \"<-\", d[\"driver\"], d[\"state\"])")
+
+C("drivers_editor.DriversEditor.pick", "drivers", "pick(owner, attribute)", "bool",
+  "Picks a driver by its labels as listed.",
+  [("owner", "str", 'e.g. "Door", "Rig : hand.L", "Face · Shape Keys".'), ("attribute", "str", 'e.g. "Rotate Z", '
+    '"Shape: Smile".')], example=DRV + 'drv.pick("Door", "Rotate Z")')
+
+C("drivers_editor.DriversEditor.insert_key", "drivers", "insert_key(x, y=None)", "int or None",
+  "Adds a driven key at driver value x; y = driven value (default: the curve's value there). Display units: "
+  "degrees for rotations. Returns the key's index.",
+  [("x", "float", "Driver value."), ("y", "float or None", "Driven value.")],
+  example=DRV + "drv.insert_key(0, 0)\ndrv.insert_key(1, 90)\nprint(drv.keys())")
+
+C("drivers_editor.DriversEditor.move_key", "drivers", "move_key(index, x=None, y=None)", "bool",
+  "Sets a key's driver value and / or driven value (display units).",
+  [("index", "int", "Key index."), ("x", "float or None", "Driver value."), ("y", "float or None", "Driven value.")],
+  example=DRV + "drv.insert_key(1, 90)\ndrv.move_key(0, y=45)")
+
+C("drivers_editor.DriversEditor.delete_key", "drivers", "delete_key(index=None)", "bool",
+  "Deletes a driven key (default: the selected one).", [("index", "int or None", "Key index.")],
+  example=DRV + "drv.insert_key(1, 90)\ndrv.delete_key(0)")
+
+C("drivers_editor.DriversEditor.keys", "drivers", "keys()", "list of (float, float)",
+  "The picked driver's keys (Blender units – radians).", example=DRV + "print(drv.keys())")
+
+C("drivers_editor.DriversEditor.set_tangents", "drivers", "set_tangents(tangent, index=None)", "bool",
+  "Tangents of a key (default: the selected one, all when none is selected).",
+  [("tangent", "str", "SPLINE, LINEAR, FLAT or STEPPED."), ("index", "int or None", "Key index.")],
+  example=DRV + "drv.insert_key(0, 0); drv.insert_key(1, 90)\ndrv.set_tangents(\"LINEAR\", index=0)")
+
+C("drivers_editor.DriversEditor.set_infinity", "drivers", "set_infinity(mode)", "bool",
+  "Before the first / after the last key (Maya's Pre / Post Infinity).", [("mode", "str", "CONSTANT or LINEAR.")],
+  example=DRV + 'drv.set_infinity("LINEAR")')
+
+C("drivers_editor.DriversEditor.set_type", "drivers", "set_type(kind)", "bool",
+  "The driver type.", [("kind", "str", "SUM, AVERAGE, MIN, MAX or SCRIPTED.")],
+  example=DRV + 'drv.set_type("SCRIPTED")\ndrv.set_expression("var * 2")')
+
+C("drivers_editor.DriversEditor.set_expression", "drivers", "set_expression(text)", "bool",
+  "The expression of a Scripted Expression driver.", [("text", "str", "Python expression with the variable names.")],
+  example=DRV + 'drv.set_type("SCRIPTED")\ndrv.set_expression("var * 0.5")')
+
+C("drivers_editor.DriversEditor.add_variable", "drivers", 'add_variable(kind="TRANSFORMS")', "bool",
+  "Adds a variable reading the active object.", [("kind", "str", "TRANSFORMS, SINGLE_PROP, ROTATION_DIFF, LOC_DIFF.")],
+  example=DRV + "drv.add_variable(\"TRANSFORMS\")")
+
+C("drivers_editor.DriversEditor.remove_variable", "drivers", "remove_variable(index=None)", "bool",
+  "Removes a variable (default: the selected one, else the last).", [("index", "int or None", "Variable index.")],
+  example=DRV + "drv.add_variable()\ndrv.remove_variable(1)")
+
+C("drivers_editor.DriversEditor.set_variable", "drivers",
+  "set_variable(index, name=None, type=None, target=None, bone=None, channel=None, space=None, path=None)", "bool",
+  "Changes a variable: name, type, target object, bone, channel (LOC_X … SCALE_AVG), space (TRANSFORM_SPACE / "
+  "LOCAL_SPACE / WORLD_SPACE) or data path (Single Property).",
+  [("index", "int", "Variable index."), ("channel", "str or None", "e.g. ROT_X."), ("space", "str or None",
+    "e.g. WORLD_SPACE.")], example=DRV + 'drv.set_variable(0, channel="LOC_X")')
+
+C("drivers_editor.DriversEditor.set_mute", "drivers", "set_mute(on=None)", "bool",
+  "Mutes / unmutes the picked driver (None toggles).", [("on", "bool or None", "Mute.")],
+  example=DRV + "drv.set_mute(True)\ndrv.set_mute(False)")
+
+C("drivers_editor.DriversEditor.remove_driver", "drivers", "remove_driver()", "bool",
+  "Removes the picked driver; the attribute keeps its value.", example=DRV + "drv.remove_driver()")
+
+C("drivers_editor.DriversEditor.select_in_scene", "drivers", 'select_in_scene(which="driver")', "int",
+  "Selects the driver\'s object / bone (driver) or the driven one (driven).", [("which", "str", "driver or driven.")],
+  example=DRV + 'drv.select_in_scene("driver")')
+
+C("drivers_editor.DriversEditor.edit_in_set_driven_key", "drivers", "edit_in_set_driven_key()", "SetDrivenKey or None",
+  "Opens Set Driven Key with this driver\'s source and driven attribute loaded.",
+  example=DRV + "sdk = drv.edit_in_set_driven_key()\nsdk.close()")
+
+C("drivers_editor.DriversEditor.frame", "drivers", "frame()", "None", "Frames the curve.", example=DRV + "drv.frame()")
 
 # =========================================================================================== UV editor
 UV = '''import bpy, qt_shell

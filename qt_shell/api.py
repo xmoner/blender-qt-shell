@@ -36,7 +36,7 @@ __all__ = [
     "view_matrix", "projection_matrix", "project", "viewport_size",
     "viewport_layout", "set_viewport_layout", "viewports", "status_history",
     "add_overlay", "remove_overlay", "on", "off", "EVENTS",
-    "owner", "current_owner", "cleanup", "owned", "outliner", "graph_editor", "dope_sheet", "set_driven_key", "render_view",
+    "owner", "current_owner", "cleanup", "owned", "outliner", "graph_editor", "dope_sheet", "set_driven_key", "drivers", "render_view",
     "active_tool", "set_tool", "TOOLS", "timeline", "image_editor", "check_for_updates", "latest_release",
 ]
 
@@ -249,6 +249,22 @@ def dope_sheet():
     Operations work on the selected keys (Blender's own key selection – the Graph editor shows the same)."""
     w = main_window()
     return getattr(w, "dope_sheet", None) if w is not None else None
+
+
+def drivers(show=False):
+    """The Drivers editor (overview of every driver / driven key) of the Qt Shell window; show=True opens its dock.
+
+        import qt_shell
+        drv = qt_shell.api.drivers(show=True)
+        drv.set_only_selected(False)              # every object of the scene
+        for d in drv.entries_info():              # owner, attribute, driver, keys, state
+            print(d["owner"], d["attribute"], "←", d["driver"], d["keys"], d["state"])
+        drv.pick("Door", "Rotate Z")              # the driver of Door's Rotate Z
+        drv.insert_key(0.5, 45)                   # a driven key: driver 0.5 → 45°"""
+    w = main_window()
+    if w is None:
+        return None
+    return w.show_drivers() if show else getattr(w, "drivers", None)
 
 
 def set_driven_key(show=True):

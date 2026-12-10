@@ -642,6 +642,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.spreadsheet = Spreadsheet(hub, self)
         from .dopesheet import DopeSheet
         self.dope_sheet = DopeSheet(hub, self)
+        from .drivers_editor import DriversEditor
+        self.drivers = DriversEditor(hub, self)
         self.uv_editor.canvas.status.connect(lambda s: self.statusBar().showMessage(s, 4000))
         self.docks = {}
         self._dock("outliner", "Outliner", self.outliner, QtCore.Qt.RightDockWidgetArea)
@@ -654,6 +656,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._dock("text_editor", "Text editor", self.text_editor, QtCore.Qt.BottomDockWidgetArea)
         self._dock("graph_editor", "Graph editor", self.graph_editor, QtCore.Qt.BottomDockWidgetArea)
         self._dock("dope_sheet", "Dope Sheet", self.dope_sheet, QtCore.Qt.BottomDockWidgetArea)
+        self._dock("drivers", "Drivers", self.drivers, QtCore.Qt.BottomDockWidgetArea)
         self._dock("image_editor", "Image editor", self.image_editor, QtCore.Qt.BottomDockWidgetArea)
         self._dock("sequencer", "Video sequencer", self.sequencer, QtCore.Qt.BottomDockWidgetArea)
         self._dock("spreadsheet", "Spreadsheet", self.spreadsheet, QtCore.Qt.BottomDockWidgetArea)
@@ -668,6 +671,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.tabifyDockWidget(self.docks["timeline"], self.docks["graph_editor"])
         self.tabifyDockWidget(self.docks["timeline"], self.docks["dope_sheet"])
         self.docks["dope_sheet"].hide()          # Window → Dope Sheet / the Animation workspace
+        self.tabifyDockWidget(self.docks["timeline"], self.docks["drivers"])
+        self.docks["drivers"].hide()             # Window → Drivers / Timeline → Keying → Drivers
         self.tabifyDockWidget(self.docks["timeline"], self.docks["image_editor"])
         self.tabifyDockWidget(self.docks["timeline"], self.docks["sequencer"])
         self.docks["sequencer"].hide()           # Window → Video sequencer / the Video Editing workspace
@@ -1322,6 +1327,7 @@ class MainWindow(QtWidgets.QMainWindow):
         sc("window.search", self.search)
         sc("window.find_all", lambda: self.find_all())
         sc("window.set_driven_key", lambda: self.show_set_driven_key())
+        sc("window.drivers", lambda: self.show_drivers())
         sc("window.render", lambda: self.render_image(False))
         sc("window.render_anim", lambda: self.render_image(True))
         # Esc cancels a running render; enabled only while rendering, so Esc keeps its other uses
@@ -2224,6 +2230,19 @@ class MainWindow(QtWidgets.QMainWindow):
         except Exception as ex:
             bridge.log(f"Update check: {ex}", "WARNING")
 
+    def show_drivers(self):
+        """Window → Drivers: the overview / editor of every driver and driven key."""
+        d = self.docks.get("drivers")
+        if d is not None:
+            if not d.isVisible() and not d.isFloating():      # it needs width: next to the Timeline / Dope Sheet
+                t = self.docks.get("timeline")
+                if t is not None and t.isVisible() and not t.isFloating():
+                    self.tabifyDockWidget(t, d)
+            d.show()
+            d.raise_()
+        self.drivers.refresh(force=True)
+        return self.drivers
+
     def show_set_driven_key(self):
         """Key → Set Driven Key… (Maya): the Set Driven Key window on Blender's drivers."""
         from . import setdrivenkey
@@ -2501,11 +2520,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self.tabifyDockWidget(self.docks["timeline"], self.docks["text_editor"])
         self.tabifyDockWidget(self.docks["timeline"], self.docks["graph_editor"])
         self.tabifyDockWidget(self.docks["timeline"], self.docks["image_editor"])
-        ds = self.docks["dope_sheet"]           # hidden unless asked for (Window menu / Animation workspace)
-        ds.setFloating(False)
-        self.addDockWidget(QtCore.Qt.BottomDockWidgetArea, ds)
-        self.tabifyDockWidget(self.docks["timeline"], ds)
-        ds.hide()
+        for name in ("dope_sheet", "drivers"):  # hidden unless asked for (Window menu / Animation workspace)
+            ds = self.docks[name]
+            ds.setFloating(False)
+            self.addDockWidget(QtCore.Qt.BottomDockWidgetArea, ds)
+            self.tabifyDockWidget(self.docks["timeline"], ds)
+            ds.hide()
         sq = self.docks["sequencer"]            # hidden unless asked for (it embeds a Blender window)
         sq.setFloating(False)
         self.addDockWidget(QtCore.Qt.BottomDockWidgetArea, sq)
