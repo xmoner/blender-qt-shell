@@ -1123,6 +1123,11 @@ C("api.set_driven_key", "sdk", "set_driven_key(show=True)", "SetDrivenKey or Non
   [("show", "bool", "Open (raise) the window.")],
   example="import qt_shell\n\nsdk = qt_shell.api.set_driven_key()\nsdk.close()")
 
+C("setdrivenkey.SetDrivenKey.set_docked", "sdk", "set_docked(on)", "None",
+  "True: Set Driven Key becomes a dock of the Qt Shell window (drag it to any side, tab it, float it); False: a "
+  "separate window. Remembered (QSettings sdk/docked).", [("on", "bool", "Docked.")],
+  example="import qt_shell\n\nsdk = qt_shell.api.set_driven_key()\nsdk.set_docked(True)\nsdk.set_docked(False)")
+
 C("setdrivenkey.SetDrivenKey.load_driver", "sdk", "load_driver(ob_name=None, bone=None)", "Item or None",
   "The driver: an object (or a bone of an armature) by name, else the active object – in Pose Mode the active bone.",
   [("ob_name", "str or None", "Object name."), ("bone", "str or None", "Pose bone name.")],

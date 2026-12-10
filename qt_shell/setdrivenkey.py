@@ -25,6 +25,7 @@ import bpy
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from . import bridge, theme, pytips
+from .dockable import Dockable
 
 PY = "import qt_shell\nsdk = qt_shell.api.set_driven_key()\n"
 DRIVEN_COLOR = "#b46cd6"            # Blender's colour of driven properties
@@ -497,7 +498,7 @@ class CurvePreview(QtWidgets.QWidget):
 
 
 # ---------------------------------------------------------------- the window
-class SetDrivenKey(QtWidgets.QWidget):
+class SetDrivenKey(QtWidgets.QWidget, Dockable):
     """Maya's Set Driven Key window (Key → Set Driven Key… / Window → Set Driven Key…)."""
 
     def __init__(self, hub, parent=None):
@@ -507,6 +508,8 @@ class SetDrivenKey(QtWidgets.QWidget):
         self.hub = hub
         self.setObjectName("set_driven_key")
         self.setWindowTitle("Set Driven Key")
+        # a window in front of Qt Shell, or a dock of the Qt Shell window (Dock button; QSettings sdk/docked)
+        self._init_dockable(parent, "sdk", "Set Driven Key", QtCore.Qt.RightDockWidgetArea)
         self.setStyleSheet(theme.hover_qss() + theme.field_hover_qss())
         self.driver = None              # Item
         self.driver_attrs = []
@@ -533,7 +536,17 @@ class SetDrivenKey(QtWidgets.QWidget):
 
     # --- layout
     def _build(self):
-        lay = QtWidgets.QVBoxLayout(self)
+        # the controls sit in a scroll area: their minimum height (two lists, the key table, the curve) would
+        # otherwise push a maximized Qt Shell window past the screen when the window is docked
+        outer = QtWidgets.QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self.scroll = QtWidgets.QScrollArea(self)
+        self.scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+        self.scroll.setWidgetResizable(True)
+        outer.addWidget(self.scroll)
+        body = QtWidgets.QWidget(self.scroll)
+        self.scroll.setWidget(body)
+        lay = QtWidgets.QVBoxLayout(body)
         lay.setContentsMargins(theme.px(6), theme.px(6), theme.px(6), theme.px(6))
         lay.setSpacing(theme.px(6))
 
@@ -574,6 +587,15 @@ class SetDrivenKey(QtWidgets.QWidget):
         pytips.tag(self.inf_combo, PY + "sdk.set_infinity('LINEAR')   # CONSTANT, LINEAR")
         top.addWidget(self.inf_combo)
         top.addStretch(1)
+        self.dock_btn = QtWidgets.QToolButton(self)
+        self.dock_btn.setText("⧉ Dock")
+        self.dock_btn.setCheckable(True)
+        self.dock_btn.setChecked(self.docked)
+        self.dock_btn.setToolTip("Dock – put Set Driven Key into the Qt Shell window (drag its title to any side, tab "
+                                 "it with other editors, float it); off: a separate window")
+        self.dock_btn.toggled.connect(self.set_docked)
+        pytips.tag(self.dock_btn, PY + "sdk.set_docked(True)   # False: a separate window")
+        top.addWidget(self.dock_btn)
         lay.addLayout(top)
         self.hint = QtWidgets.QLabel(self)
         self.hint.setWordWrap(True)
@@ -697,7 +719,7 @@ class SetDrivenKey(QtWidgets.QWidget):
         bottom.addWidget(self.key_btn, 2)
         b = QtWidgets.QPushButton("Drivers…", self)
         b.setToolTip("Overview of every driver / driven key of the scene (the Drivers editor)")
-        b.clicked.connect(lambda _c=False: self.parent().show_drivers() if hasattr(self.parent(), "show_drivers")
+        b.clicked.connect(lambda _c=False: self._dk_mw.show_drivers() if hasattr(self._dk_mw, "show_drivers")
                           else None)
         pytips.tag(b, "import qt_shell\nqt_shell.api.drivers(show=True)")
         bottom.addWidget(b, 1)
@@ -721,11 +743,54 @@ class SetDrivenKey(QtWidgets.QWidget):
     def hideEvent(self, ev):
         self.timer.stop()
         self._unmute_all()
-        try:
-            QtCore.QSettings(SETTINGS, SETTINGS).setValue("sdk/geometry", self.saveGeometry())
-        except Exception:
-            pass
+        if self.isWindow():                 # a dock's size is not the window's size
+            try:
+                QtCore.QSettings(SETTINGS, SETTINGS).setValue("sdk/geometry", self.saveGeometry())
+            except Exception:
+                pass
         super().hideEvent(ev)
+
+    def set_docked(self, on):
+        """True: a dock of the Qt Shell window (drag it to any side, tab it, float it); False: a separate window."""
+        first = on and not QtCore.QSettings(SETTINGS, SETTINGS).contains("sdk/dock_area")
+        Dockable.set_docked(self, on)
+        if first:            # the first time: a tab next to Properties – the right column has no room for another dock
+            mw = self._dk_mw
+            props = getattr(mw, "docks", {}).get("properties")
+            d = self._dk_dock
+            try:
+                if (props is not None and d is not None and props.isVisible() and not props.isFloating()
+                        and mw.dockWidgetArea(props) == mw.dockWidgetArea(d)):
+                    mw.tabifyDockWidget(props, d)
+                    d.show()
+                    d.raise_()
+            except RuntimeError:
+                pass
+        if on:
+            QtCore.QTimer.singleShot(0, self, self._dock_size)
+
+    def _dock_size(self):
+        """A new dock gets the room it needs (Qt gives a new dock next to others only its minimum)."""
+        d = self._dk_dock
+        mw = self._dk_mw
+        try:
+            if d is None or not d.isVisible() or d.isFloating():
+                return
+            area = mw.dockWidgetArea(d)
+            if area in (QtCore.Qt.LeftDockWidgetArea, QtCore.Qt.RightDockWidgetArea):
+                if d.height() < theme.px(520):
+                    mw.resizeDocks([d], [min(theme.px(620), int(mw.height() * 0.7))], QtCore.Qt.Vertical)
+                if d.width() < theme.px(440):
+                    mw.resizeDocks([d], [theme.px(480)], QtCore.Qt.Horizontal)
+            elif d.height() < theme.px(300):
+                mw.resizeDocks([d], [theme.px(360)], QtCore.Qt.Vertical)
+        except RuntimeError:
+            pass
+
+    def close(self):
+        """Close: hides the window – or its dock when docked."""
+        self.hide_window()
+        return True
 
     def closeEvent(self, ev):
         self._unmute_all()
@@ -1338,9 +1403,9 @@ def show(win):
     if w is None:
         w = SetDrivenKey(win.hub, win)
         win.set_driven_key_win = w
-    w.show()
-    w.raise_()
-    w.activateWindow()
+    w.present_window()          # a window in front of Qt Shell, or its dock (Dock button)
+    if w.docked:
+        QtCore.QTimer.singleShot(0, w, w._dock_size)
     if w.driver is None:
         try:
             if bpy.context.view_layer.objects.active is not None:

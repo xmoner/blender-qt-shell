@@ -3838,6 +3838,7 @@ The methods below belong to the object you get with `sdk = qt_shell.api.set_driv
 | Command | Description |
 |---|---|
 | [`set_driven_key`](#set_driven_key) | Maya's Set Driven Key window on Blender's drivers (Window → Set Driven Key…, Timeline → Keying): a driver attribute drives the chosen attributes of the driven objects / bones through a keyed driver curve. |
+| [`SetDrivenKey.set_docked`](#setdrivenkeyset_docked) | True: Set Driven Key becomes a dock of the Qt Shell window (drag it to any side, tab it, float it); False: a separate window. |
 | [`SetDrivenKey.load_driver`](#setdrivenkeyload_driver) | The driver: an object (or a bone of an armature) by name, else the active object – in Pose Mode the active bone. |
 | [`SetDrivenKey.set_driver_attribute`](#setdrivenkeyset_driver_attribute) | Picks the driver attribute by its label as shown in the window. |
 | [`SetDrivenKey.load_driven`](#setdrivenkeyload_driven) | The driven objects / bones: names or (object, bone) pairs, else the selection (the driver is left out). |
@@ -3870,6 +3871,27 @@ import qt_shell
 
 sdk = qt_shell.api.set_driven_key()
 sdk.close()
+```
+
+#### SetDrivenKey.set_docked
+
+**Synopsis:** `SetDrivenKey.set_docked(on)`  
+**Returns:** None
+
+True: Set Driven Key becomes a dock of the Qt Shell window (drag it to any side, tab it, float it); False: a separate window. Remembered (QSettings sdk/docked).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `on` | bool | Docked. |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+
+sdk = qt_shell.api.set_driven_key()
+sdk.set_docked(True)
+sdk.set_docked(False)
 ```
 
 #### SetDrivenKey.load_driver

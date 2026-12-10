@@ -2694,7 +2694,7 @@ class MainWindow(QtWidgets.QMainWindow):
         except Exception:
             pass
         # Render View / Animation Player docks are never part of the saved layout (see dockable.py)
-        for w in (self.render_window, getattr(self, "anim_player", None)):
+        for w in (self.render_window, getattr(self, "anim_player", None), getattr(self, "set_driven_key_win", None)):
             try:
                 if w is not None:
                     w.release_dock()
