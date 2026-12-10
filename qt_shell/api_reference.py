@@ -1317,6 +1317,12 @@ C("nla_editor.NlaEditor.mute_selected", "nla", "mute_selected(on=None)", "int",
 C("nla_editor.NlaEditor.sync_length", "nla", "sync_length()", "bool",
   "Updates the selected clips' action range to their action's keys.", example=NLA_CLIP + "nla.sync_length()")
 
+C("nla_editor.NlaEditor.only_own_range", "nla", "only_own_range(owner=None)", "int",
+  "Every clip above the bottom track plays only in its own frames (Extrapolation Nothing), like Maya's Time Editor. "
+  "Blender's Hold keeps the first clip of every track holding its pose over the whole timeline, so an upper track "
+  "covers every track below it. Returns how many clips changed.", [("owner", "str or None", "Object (default: all listed).")],
+  example=NLA_CLIP + "nla.duplicate_selected()\nnla.only_own_range()")
+
 C("nla_editor.NlaEditor.nla_op", "nla", "nla_op(name, message, **props)", "set",
   "Runs Blender's bpy.ops.nla.<name> on the selected clips (apply_scale, clear_scale, snap, transition_add, "
   "meta_add, swap …), then an undo step.", [("name", "str", "Operator name."), ("message", "str", "Undo name.")],

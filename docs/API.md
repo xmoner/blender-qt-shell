@@ -4878,6 +4878,7 @@ The methods below belong to the object you get with `nla = qt_shell.api.nla()`.
 | [`NlaEditor.duplicate_selected`](#nlaeditorduplicate_selected) | Duplicates the selected clips. |
 | [`NlaEditor.mute_selected`](#nlaeditormute_selected) | Mutes (True) / unmutes (False) the selected clips; None toggles. |
 | [`NlaEditor.sync_length`](#nlaeditorsync_length) | Updates the selected clips' action range to their action's keys. |
+| [`NlaEditor.only_own_range`](#nlaeditoronly_own_range) | Every clip above the bottom track plays only in its own frames (Extrapolation Nothing), like Maya's Time Editor. |
 | [`NlaEditor.nla_op`](#nlaeditornla_op) | Runs Blender's bpy.ops.nla.<name> on the selected clips (apply_scale, clear_scale, snap, transition_add, meta_add, swap …), then an undo step. |
 | [`NlaEditor.delete_selected`](#nlaeditordelete_selected) | Deletes the selected clips (or the picked empty track). |
 | [`NlaEditor.frame_all`](#nlaeditorframe_all) | Frames every clip. |
@@ -5520,6 +5521,36 @@ clip = nla.owners_info()[0]['tracks'][0]['clips'][0]['name']
 track = nla.owners_info()[0]['tracks'][0]['name']
 nla.select(box, track, clip)
 nla.sync_length()
+```
+
+#### NlaEditor.only_own_range
+
+**Synopsis:** `NlaEditor.only_own_range(owner=None)`  
+**Returns:** int
+
+Every clip above the bottom track plays only in its own frames (Extrapolation Nothing), like Maya's Time Editor. Blender's Hold keeps the first clip of every track holding its pose over the whole timeline, so an upper track covers every track below it. Returns how many clips changed.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `owner` | str or None | Object (default: all listed). |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.push_down(box)
+clip = nla.owners_info()[0]['tracks'][0]['clips'][0]['name']
+track = nla.owners_info()[0]['tracks'][0]['name']
+nla.select(box, track, clip)
+nla.duplicate_selected()
+nla.only_own_range()
 ```
 
 #### NlaEditor.nla_op

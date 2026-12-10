@@ -96,6 +96,22 @@ def get_strip(ref, tname, sname):
     return t.strips.get(sname) if t is not None else None
 
 
+def no_hold(strip, track):
+    """Maya's Time Editor: a clip on an upper track plays only in its own frames. Blender's default Hold makes
+    the first clip of every track keep its first / last pose over the whole timeline – an upper track with
+    Replace then covers every track below all the time ("only the top clip plays"). Clips on the bottom
+    track keep Hold. Returns True when it changed the strip."""
+    try:
+        ad = strip.id_data.animation_data
+        bottom = ad.nla_tracks[0] if len(ad.nla_tracks) else None
+        if bottom is not None and track.as_pointer() != bottom.as_pointer() and strip.extrapolation != "NOTHING":
+            strip.extrapolation = "NOTHING"
+            return True
+    except Exception:
+        pass
+    return False
+
+
 class SStrip:
     """A copy of a strip for painting – never the strip itself."""
     __slots__ = ("name", "type", "start", "end", "action", "astart", "aend", "scale", "repeat", "bin", "bout",
@@ -402,6 +418,7 @@ class NlaView(QtWidgets.QWidget):
                            fm.elidedText(f"{o.action}  (active action)", QtCore.Qt.ElideRight, int(r.width() - 6)))
             elif kind == "track":
                 t = o.tracks[row[2]]
+                self._paint_holds(p, rect, t)
                 for s in t.strips:
                     self._paint_clip(p, fm, rect, o, t, s, drag)
             p.restore()
@@ -452,6 +469,29 @@ class NlaView(QtWidgets.QWidget):
             p.setPen(QtGui.QColor("#888"))
             p.drawText(QtCore.QRectF(self.cw, self.rh, W - self.cw, H - self.rh), QtCore.Qt.AlignCenter,
                        "Select an object – animate it, then Push Down its action to make a clip.")
+
+    def _paint_holds(self, p, rect, t):
+        """Where a clip keeps acting outside its frames (Extrapolation Hold / Hold Forward): a shaded band –
+        on an upper track it covers the tracks below there."""
+        strips = sorted((s for s in t.strips if not s.mute), key=lambda s: s.start)
+        if t.mute or not strips:
+            return
+        top, h = rect.top() + theme.px(7), rect.height() - theme.px(14)
+        far = self.F(self.width()) + 1
+        for i, s in enumerate(strips):
+            nxt = strips[i + 1].start if i + 1 < len(strips) else far
+            spans = []
+            if s.extrap in ("HOLD", "HOLD_FORWARD") and nxt > s.end:
+                spans.append((s.end, nxt))
+            if s.extrap == "HOLD" and i == 0:
+                spans.append((min(self.F(self.cw) - 1, s.start), s.start))
+            for a, b in spans:
+                x0, x1 = self.X(a), self.X(b)
+                if x1 - x0 < 1:
+                    continue
+                r = QtCore.QRectF(x0, top, x1 - x0, h)
+                p.fillRect(r, QtGui.QColor(120, 160, 220, 38))
+                p.fillRect(r, QtGui.QBrush(QtGui.QColor(160, 190, 240, 45), QtCore.Qt.FDiagPattern))
 
     def _paint_clip(self, p, fm, rect, o, t, s, drag):
         r = self.clip_rect(rect, s)
@@ -807,6 +847,7 @@ class NlaView(QtWidgets.QWidget):
         for eid, label in EXTRAPOLATIONS:
             add(em, label, lambda e=eid: ed.set_selected(extrapolation=e), f"nla.set_selected(extrapolation={eid!r})")
         add(m, "Sync Action Length", ed.sync_length, "nla.sync_length()")
+        add(m, "Clips Play Only in Their Own Range", lambda: ed.only_own_range(), "nla.only_own_range()")
         for text, op, msg, kw in (("Apply Scale", "apply_scale", "Apply Clip Scale", {}),
                                   ("Clear Scale", "clear_scale", "Clear Clip Scale", {}),
                                   ("Snap to Frames", "snap", "Snap Clips", {"type": "NEAREST_FRAME"}),
@@ -934,6 +975,10 @@ class NlaEditor(QtWidgets.QWidget):
         keymap.tip(b, "Delete the selected clips ({nla.delete}); the picked empty track when no clip is selected")
         b = btn("Mute", "", lambda: self.mute_selected(None), "nla.mute_selected(True)")
         keymap.tip(b, "Mute / unmute the selected clips ({nla.mute})")
+        btn("⇥ Own Range", "Clips on upper tracks play only in their own frames (Extrapolation Nothing, like Maya's "
+            "Time Editor).\nBlender's Hold keeps the first clip of every track holding its pose over the whole "
+            "timeline – the shaded band after / before a clip – so an upper track covers all tracks below it.",
+            lambda: self.only_own_range(), "nla.only_own_range()")
         sep()
         b = btn("⤢", "", lambda: self.view.frame_all(), "nla.frame_all()")
         keymap.tip(b, "Frame all clips ({nla.frame})")
@@ -1461,6 +1506,8 @@ class NlaEditor(QtWidgets.QWidget):
                         pass
                 s.blend_type = ad.action_blend_type
                 s.extrapolation = ad.action_extrapolation
+                if any(len(x.strips) for x in ad.nla_tracks if x.as_pointer() != t.as_pointer()):
+                    no_hold(s, t)
                 ad.action = None
                 n += 1
             except Exception as ex:
@@ -1513,6 +1560,7 @@ class NlaEditor(QtWidgets.QWidget):
             t.name = act.name
             s = t.strips.new(act.name, start, act)
         self._assign_slot(s, idb)
+        no_hold(s, t)
         nm = s.name
         self._done("Add Clip")
         return nm
@@ -1716,6 +1764,8 @@ class NlaEditor(QtWidgets.QWidget):
         src.strips.remove(s)
         n.name = name
         n.select = sel
+        if n.extrapolation == "HOLD":            # Hold on an upper track would cover the tracks below
+            no_hold(n, dest)
 
     def edge_edit(self, owner, track, strip, side, how, frames):
         """Drags an edge by frames: how = trim (the action range), scale or repeat (loop)."""
@@ -1787,9 +1837,63 @@ class NlaEditor(QtWidgets.QWidget):
             self.refresh()
         return r
 
+    def _strip_keys(self):
+        out = set()
+        for o in self.owners:
+            ad = anim_data(o.ref)
+            if ad is not None:
+                for t in ad.nla_tracks:
+                    for st in t.strips:
+                        out.add((o.ref, t.name, st.name))
+        return out
+
     def duplicate_selected(self):
-        """Duplicates the selected clips (Blender puts the copies on a free track / after them)."""
-        return "FINISHED" in self.nla_op("duplicate", "Duplicate Clips", linked=False)
+        """Duplicates the selected clips (Blender puts the copies on a free track above). Copies on an upper
+        track play only in their own frames (Extrapolation Nothing – see only_own_range)."""
+        before = self._strip_keys()
+        sources = {(self._ref(o), t, n) for o, t, n in self.selected()}
+        bottoms = {}
+        for o in self.owners:
+            ad = anim_data(o.ref)
+            if ad is not None and len(ad.nla_tracks):
+                bottoms[o.ref] = ad.nla_tracks[0].name
+        r = run_nla_op("duplicate", linked=False)
+        if "FINISHED" not in r:
+            self._say("Duplicate: nothing done")
+            self.refresh()
+            return False
+        # Blender puts each copy on a new track *below* the original: the copy, the original and the clips of
+        # the track that was the bottom one until now must not hold over the tracks below them
+        for o in self.owners:
+            ad = anim_data(o.ref)
+            if ad is None:
+                continue
+            for t in ad.nla_tracks:
+                for st in t.strips:
+                    key = (o.ref, t.name, st.name)
+                    if key not in before or key in sources or t.name == bottoms.get(o.ref):
+                        no_hold(st, t)
+        self._done("Duplicate Clips")
+        return True
+
+    def only_own_range(self, owner=None):
+        """Every clip above the bottom track plays only in its own frames (Extrapolation Nothing) – like Maya's
+        Time Editor. Fixes "only the top track plays": Blender's Hold keeps the first clip of every track
+        holding its pose over the whole timeline, so an upper track covers all tracks below it.
+        owner: an object (default: every listed one). Returns how many clips changed."""
+        refs = [self._need_owner(owner)[1]] if owner else [o.ref for o in self.owners]
+        n = 0
+        for ref in refs:
+            ad = anim_data(ref)
+            if ad is None:
+                continue
+            for t in ad.nla_tracks:
+                for st in t.strips:
+                    n += no_hold(st, t)
+        self._done("Clips Play in Their Own Range")
+        self._say(f"{n} clip{'s' if n != 1 else ''} set to play only in their own frames" if n else
+                  "Every clip above the bottom track already plays only in its own frames")
+        return n
 
     def split_selected(self):
         """Splits the selected clips at the current frame (Blender's Split)."""
