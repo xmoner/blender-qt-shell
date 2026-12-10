@@ -28,6 +28,7 @@ GROUPS = [
     ("dope", "Dope Sheet"),
     ("sdk", "Set Driven Key"),
     ("drivers", "Drivers"),
+    ("nla", "Nonlinear Animation"),
     ("uv", "UV editor"),
     ("render", "Render View"),
     ("player", "Animation Player"),
@@ -1192,6 +1193,122 @@ C("setdrivenkey.SetDrivenKey.select_in_scene", "sdk", 'select_in_scene(which="dr
   "Selects the driver or the driven objects / bones.",
   [("which", "str", "driver or driven.")],
   example=SDK + 'sdk.select_in_scene("driven")')
+
+# =========================================================================================== nla
+NLA = '''import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+'''
+NLA_CLIP = NLA + "nla.push_down(box)\nclip = nla.owners_info()[0]['tracks'][0]['clips'][0]['name']\n" \
+    "track = nla.owners_info()[0]['tracks'][0]['name']\nnla.select(box, track, clip)\n"
+
+C("api.nla", "nla", "nla(show=False)", "NlaEditor or None",
+  "The Nonlinear Animation editor – Blender's NLA with Maya's Time Editor feel: actions as clips on tracks, "
+  "blending, looping, animation layers (Window → Nonlinear Animation, Timeline → Keying). show=True opens it.",
+  [("show", "bool", "Open (raise) the dock.")], example="import qt_shell\n\nnla = qt_shell.api.nla(show=True)\nnla.refresh()")
+
+C("nla_editor.NlaEditor.refresh", "nla", "refresh(force=False)", "None", "Reads the tracks and clips again.",
+  example=NLA + "nla.refresh(force=True)")
+
+C("nla_editor.NlaEditor.set_only_selected", "nla", "set_only_selected(on=True)", "None",
+  "Selected objects only, or every animated object of the scene.", [("on", "bool", "Only Selected.")],
+  example=NLA + "nla.set_only_selected(True)")
+
+C("nla_editor.NlaEditor.owners_info", "nla", "owners_info()", "list of dict",
+  "The listed objects with their active action, tweak state and tracks with their clips (name, action, start, end, "
+  "action range, scale, repeat, blend in / out, blend type, extrapolation, mute, select, type).",
+  example=NLA + "for o in nla.owners_info():\n    print(o['owner'], o['action'], [t['name'] for t in o['tracks']])")
+
+C("nla_editor.NlaEditor.push_down", "nla", "push_down(owner=None)", "int",
+  "Makes the active action a clip on a new top track (Blender's Push Down); owner = object name, default: every "
+  "listed object with an action. Returns how many.", [("owner", "str or None", "Object name / owner label.")],
+  example=NLA + "nla.push_down(box)")
+
+C("nla_editor.NlaEditor.add_track", "nla", "add_track(owner=None, name=None)", "str",
+  "Adds a track above the picked one (or on top). Returns its name.",
+  [("owner", "str or None", "Object name."), ("name", "str or None", "Track name.")],
+  example=NLA + "nla.add_track(box, 'Extra')")
+
+C("nla_editor.NlaEditor.add_clip", "nla", "add_clip(owner, action, frame=None, track=None)", "str",
+  "Adds an action as a clip at frame (default: the current frame) on track (default: the picked one if there is "
+  "room, else a new track). Returns the clip name.",
+  [("owner", "str", "Object name."), ("action", "str", "Action name."), ("frame", "float or None", "Start frame."),
+   ("track", "str or None", "Track name.")], example=NLA + "nla.push_down(box)\nnla.add_clip(box, act, frame=40)")
+
+C("nla_editor.NlaEditor.add_layer", "nla", "add_layer(owner=None, blend='ADD')", "str",
+  "Maya's Animation Layer: a new top track with an empty action over the scene range (blend Add), opened in tweak "
+  "mode so new keys go into it. The active action is pushed down first. Returns the clip name.",
+  [("owner", "str or None", "Object name."), ("blend", "str", "ADD, COMBINE, REPLACE, SUBTRACT, MULTIPLY.")],
+  example=NLA + "nla.add_layer(box)\nnla.tweak(False)")
+
+C("nla_editor.NlaEditor.select", "nla", "select(owner, track, strip, add=False, toggle=False)", "bool",
+  "Selects a clip (the picked one in the panel).",
+  [("owner", "str", "Owner label as listed."), ("track", "str", "Track name."), ("strip", "str", "Clip name."),
+   ("add", "bool", "Keep the other selected clips.")], example=NLA_CLIP + "print(nla.selected())")
+
+C("nla_editor.NlaEditor.selected", "nla", "selected()", "list of (str, str, str)",
+  "(owner, track, clip) of the selected clips.", example=NLA_CLIP + "print(nla.selected())")
+
+C("nla_editor.NlaEditor.set_strip", "nla", "set_strip(owner, track, strip, **props)", "bool",
+  "Sets clip properties: name, action, frame_start (moves it), frame_end, action_frame_start, action_frame_end, "
+  "scale, repeat, blend_in, blend_out, use_auto_blend, blend_type, extrapolation, influence, use_reverse, "
+  "use_sync_length, mute.", [("props", "keywords", "Clip properties.")],
+  example=NLA_CLIP + "nla.set_strip(box, track, clip, repeat=2, blend_in=4)")
+
+C("nla_editor.NlaEditor.set_selected", "nla", "set_selected(**props)", "int",
+  "Sets properties (see set_strip) on every selected clip.", [("props", "keywords", "Clip properties.")],
+  example=NLA_CLIP + "nla.set_selected(blend_type='ADD', scale=2.0)")
+
+C("nla_editor.NlaEditor.move_selected", "nla", "move_selected(frames, tracks=0)", "int",
+  "Moves the selected clips by frames, and by tracks down (+) / up (−) on screen within their object.",
+  [("frames", "float", "Frames."), ("tracks", "int", "Tracks.")], example=NLA_CLIP + "nla.move_selected(10)")
+
+C("nla_editor.NlaEditor.edge_edit", "nla", "edge_edit(owner, track, strip, side, how, frames)", "bool",
+  "What dragging a clip edge does: how = trim (the played part of the action), scale or repeat (loop); side = "
+  "left / right.", [("side", "str", "left or right."), ("how", "str", "trim, scale or repeat."),
+                    ("frames", "float", "Frames the edge moves.")],
+  example=NLA_CLIP + "nla.edge_edit(box, track, clip, 'right', 'repeat', 23)")
+
+C("nla_editor.NlaEditor.set_track", "nla", "set_track(owner, track, name=None, mute=None, solo=None, lock=None)",
+  "bool", "Renames / mutes / solos / locks a track.", [("track", "str", "Track name.")],
+  example=NLA_CLIP + "nla.set_track(box, track, name='Base', solo=False)")
+
+C("nla_editor.NlaEditor.set_action", "nla", "set_action(owner, action)", "bool",
+  "Sets the active action of owner ('' = none).", [("action", "str", "Action name or ''.")],
+  example=NLA + "nla.set_action(box, '')\nnla.set_action(box, act)")
+
+C("nla_editor.NlaEditor.tweak", "nla", "tweak(on=True)", "bool",
+  "True: edit the picked clip's action (Blender's tweak mode – keys go into it); False: stop.",
+  [("on", "bool", "Tweak on / off.")], example=NLA_CLIP + "nla.tweak(True)\nnla.tweak(False)")
+
+C("nla_editor.NlaEditor.split_selected", "nla", "split_selected()", "bool",
+  "Splits the selected clips at the current frame.",
+  example=NLA_CLIP + "bpy.context.scene.frame_set(12)\nnla.split_selected()")
+
+C("nla_editor.NlaEditor.duplicate_selected", "nla", "duplicate_selected()", "bool",
+  "Duplicates the selected clips.", example=NLA_CLIP + "nla.duplicate_selected()")
+
+C("nla_editor.NlaEditor.mute_selected", "nla", "mute_selected(on=None)", "int",
+  "Mutes (True) / unmutes (False) the selected clips; None toggles.", [("on", "bool or None", "Mute.")],
+  example=NLA_CLIP + "nla.mute_selected(True)\nnla.mute_selected(False)")
+
+C("nla_editor.NlaEditor.sync_length", "nla", "sync_length()", "bool",
+  "Updates the selected clips' action range to their action's keys.", example=NLA_CLIP + "nla.sync_length()")
+
+C("nla_editor.NlaEditor.nla_op", "nla", "nla_op(name, message, **props)", "set",
+  "Runs Blender's bpy.ops.nla.<name> on the selected clips (apply_scale, clear_scale, snap, transition_add, "
+  "meta_add, swap …), then an undo step.", [("name", "str", "Operator name."), ("message", "str", "Undo name.")],
+  example=NLA_CLIP + "nla.nla_op('snap', 'Snap Clips', type='NEAREST_FRAME')")
+
+C("nla_editor.NlaEditor.delete_selected", "nla", "delete_selected()", "int",
+  "Deletes the selected clips (or the picked empty track).", example=NLA_CLIP + "nla.delete_selected()")
+
+C("nla_editor.NlaEditor.frame_all", "nla", "frame_all()", "None", "Frames every clip.", example=NLA + "nla.frame_all()")
 
 # =========================================================================================== drivers
 DRV = '''import bpy, qt_shell

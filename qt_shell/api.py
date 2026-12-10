@@ -36,7 +36,7 @@ __all__ = [
     "view_matrix", "projection_matrix", "project", "viewport_size",
     "viewport_layout", "set_viewport_layout", "viewports", "status_history",
     "add_overlay", "remove_overlay", "on", "off", "EVENTS",
-    "owner", "current_owner", "cleanup", "owned", "outliner", "graph_editor", "dope_sheet", "set_driven_key", "drivers", "render_view",
+    "owner", "current_owner", "cleanup", "owned", "outliner", "graph_editor", "dope_sheet", "set_driven_key", "drivers", "nla", "render_view",
     "active_tool", "set_tool", "TOOLS", "timeline", "image_editor", "check_for_updates", "latest_release",
 ]
 
@@ -249,6 +249,21 @@ def dope_sheet():
     Operations work on the selected keys (Blender's own key selection – the Graph editor shows the same)."""
     w = main_window()
     return getattr(w, "dope_sheet", None) if w is not None else None
+
+
+def nla(show=False):
+    """The Nonlinear Animation editor (Blender's NLA, Maya's Time Editor) of the Qt Shell window; show=True opens it.
+
+        import qt_shell
+        nla = qt_shell.api.nla(show=True)
+        nla.push_down("Box")                      # the active action becomes a clip
+        nla.add_layer("Box")                      # Maya's Animation Layer – keys now go into it
+        for o in nla.owners_info():
+            print(o["owner"], [(t["name"], [c["name"] for c in t["clips"]]) for t in o["tracks"]])"""
+    w = main_window()
+    if w is None:
+        return None
+    return w.show_nla() if show else getattr(w, "nla", None)
 
 
 def drivers(show=False):

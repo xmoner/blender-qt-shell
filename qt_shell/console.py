@@ -74,7 +74,7 @@ def reset_complete_style():
 SAFE_CALLS = ("is_running", "main_window", "status_history", "get_view", "viewport", "viewport_size",
               "view_matrix", "projection_matrix", "viewport_layout", "viewports", "view3d_space",
               "current_owner", "active_tool", "timeline", "outliner", "graph_editor", "uv_editor",
-              "render_view", "image_editor", "video_sequencer", "spreadsheet", "dope_sheet", "drivers")
+              "render_view", "image_editor", "video_sequencer", "spreadsheet", "dope_sheet", "drivers", "nla")
 _CALL_TAIL = re.compile(r"([A-Za-z_][\w.]*)\(\)((?:\.[A-Za-z_]\w*)*\.\w*|\[['\"]?\w*)$")
 _PLACEHOLDER = "qtshellCALL"
 

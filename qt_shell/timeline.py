@@ -1820,6 +1820,9 @@ class Timeline(QtWidgets.QWidget):
         self._act(m, "Set Driven Key…", lambda: self.window().show_set_driven_key(), "window.set_driven_key",
                   py="import qt_shell\nqt_shell.api.set_driven_key()",
                   tip="Maya's Set Driven Key window: a driver attribute drives other attributes (Blender drivers)")
+        self._act(m, "Nonlinear Animation…", lambda: self.window().show_nla(), "window.nla",
+                  py="import qt_shell\nqt_shell.api.nla(show=True)",
+                  tip="Blender's NLA / Maya's Time Editor: clips of actions on tracks, blending, animation layers")
         self._act(m, "Drivers…", lambda: self.window().show_drivers(), "window.drivers",
                   py="import qt_shell\nqt_shell.api.drivers(show=True)",
                   tip="Overview of every driver / driven key: what drives what, the keys, the curve")

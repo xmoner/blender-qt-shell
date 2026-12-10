@@ -993,7 +993,7 @@ image_editor.ensure_compositor()      # compositor nodes (Render Layers → Grou
 
 Every command of the API on its own, like Maya's command documentation: synopsis, return value, description, parameters and an example you can paste into the **Console** or the **Text editor**. The same text appears in the Text editor's **Quick Help** (F1 on a name). The examples use `C:/out/…` and `C:/clips/…` for files – change the paths to yours. Every example marked ✔ is run by an automatic test in Blender 5.2.
 
-[Window and status bar](#15-window-and-status-bar) · [Docks (panels)](#15-docks-panels) · [Menu items and shortcuts](#15-menu-items-and-shortcuts) · [3D views](#15-3d-views) · [Viewport layout](#15-viewport-layout) · [Overlays](#15-overlays) · [Events](#15-events) · [Ownership and cleanup](#15-ownership-and-cleanup) · [Toolbar tools and operators](#15-toolbar-tools-and-operators) · [Scripts (qt_shell.scripts)](#15-scripts-qt_shellscripts) · [Shelf files (qt_shell.shelf)](#15-shelf-files-qt_shellshelf) · [Timeline](#15-timeline) · [Outliner](#15-outliner) · [Graph editor](#15-graph-editor) · [Dope Sheet](#15-dope-sheet) · [Set Driven Key](#15-set-driven-key) · [Drivers](#15-drivers) · [UV editor](#15-uv-editor) · [Render View](#15-render-view) · [Animation Player](#15-animation-player) · [Image editor](#15-image-editor) · [Video Sequencer](#15-video-sequencer) · [Spreadsheet](#15-spreadsheet) · [Blue Pencil, burn-in and annotations](#15-blue-pencil-burn-in-and-annotations) · [Updates](#15-updates)
+[Window and status bar](#15-window-and-status-bar) · [Docks (panels)](#15-docks-panels) · [Menu items and shortcuts](#15-menu-items-and-shortcuts) · [3D views](#15-3d-views) · [Viewport layout](#15-viewport-layout) · [Overlays](#15-overlays) · [Events](#15-events) · [Ownership and cleanup](#15-ownership-and-cleanup) · [Toolbar tools and operators](#15-toolbar-tools-and-operators) · [Scripts (qt_shell.scripts)](#15-scripts-qt_shellscripts) · [Shelf files (qt_shell.shelf)](#15-shelf-files-qt_shellshelf) · [Timeline](#15-timeline) · [Outliner](#15-outliner) · [Graph editor](#15-graph-editor) · [Dope Sheet](#15-dope-sheet) · [Set Driven Key](#15-set-driven-key) · [Drivers](#15-drivers) · [Nonlinear Animation](#15-nonlinear-animation) · [UV editor](#15-uv-editor) · [Render View](#15-render-view) · [Animation Player](#15-animation-player) · [Image editor](#15-image-editor) · [Video Sequencer](#15-video-sequencer) · [Spreadsheet](#15-spreadsheet) · [Blue Pencil, burn-in and annotations](#15-blue-pencil-burn-in-and-annotations) · [Updates](#15-updates)
 
 ### 15 Window and status bar
 
@@ -4846,6 +4846,675 @@ drv = qt_shell.api.drivers(show=True)
 drv.set_only_selected(False)
 drv.pick("Door", "Rotate Z")
 drv.frame()
+```
+
+### 15 Nonlinear Animation
+
+The methods below belong to the object you get with `nla = qt_shell.api.nla()`.
+
+| Command | Description |
+|---|---|
+| [`nla`](#nla) | The Nonlinear Animation editor – Blender's NLA with Maya's Time Editor feel: actions as clips on tracks, blending, looping, animation layers (Window → Nonlinear Animation, Timeline → Keying). |
+| [`NlaEditor.refresh`](#nlaeditorrefresh) | Reads the tracks and clips again. |
+| [`NlaEditor.set_only_selected`](#nlaeditorset_only_selected) | Selected objects only, or every animated object of the scene. |
+| [`NlaEditor.owners_info`](#nlaeditorowners_info) | The listed objects with their active action, tweak state and tracks with their clips (name, action, start, end, action range, scale, repeat, blend in / out, blend type, extrapolation, mute, select, type). |
+| [`NlaEditor.push_down`](#nlaeditorpush_down) | Makes the active action a clip on a new top track (Blender's Push Down); owner = object name, default: every listed object with an action. |
+| [`NlaEditor.add_track`](#nlaeditoradd_track) | Adds a track above the picked one (or on top). |
+| [`NlaEditor.add_clip`](#nlaeditoradd_clip) | Adds an action as a clip at frame (default: the current frame) on track (default: the picked one if there is room, else a new track). |
+| [`NlaEditor.add_layer`](#nlaeditoradd_layer) | Maya's Animation Layer: a new top track with an empty action over the scene range (blend Add), opened in tweak mode so new keys go into it. |
+| [`NlaEditor.select`](#nlaeditorselect) | Selects a clip (the picked one in the panel). |
+| [`NlaEditor.selected`](#nlaeditorselected) | (owner, track, clip) of the selected clips. |
+| [`NlaEditor.set_strip`](#nlaeditorset_strip) | Sets clip properties: name, action, frame_start (moves it), frame_end, action_frame_start, action_frame_end, scale, repeat, blend_in, blend_out, use_auto_blend, blend_type, extrapolation, influence, use_reverse, use_sync_length, mute. |
+| [`NlaEditor.set_selected`](#nlaeditorset_selected) | Sets properties (see set_strip) on every selected clip. |
+| [`NlaEditor.move_selected`](#nlaeditormove_selected) | Moves the selected clips by frames, and by tracks down (+) / up (−) on screen within their object. |
+| [`NlaEditor.edge_edit`](#nlaeditoredge_edit) | What dragging a clip edge does: how = trim (the played part of the action), scale or repeat (loop); side = left / right. |
+| [`NlaEditor.set_track`](#nlaeditorset_track) | Renames / mutes / solos / locks a track. |
+| [`NlaEditor.set_action`](#nlaeditorset_action) | Sets the active action of owner ('' = none). |
+| [`NlaEditor.tweak`](#nlaeditortweak) | True: edit the picked clip's action (Blender's tweak mode – keys go into it); False: stop. |
+| [`NlaEditor.split_selected`](#nlaeditorsplit_selected) | Splits the selected clips at the current frame. |
+| [`NlaEditor.duplicate_selected`](#nlaeditorduplicate_selected) | Duplicates the selected clips. |
+| [`NlaEditor.mute_selected`](#nlaeditormute_selected) | Mutes (True) / unmutes (False) the selected clips; None toggles. |
+| [`NlaEditor.sync_length`](#nlaeditorsync_length) | Updates the selected clips' action range to their action's keys. |
+| [`NlaEditor.nla_op`](#nlaeditornla_op) | Runs Blender's bpy.ops.nla.<name> on the selected clips (apply_scale, clear_scale, snap, transition_add, meta_add, swap …), then an undo step. |
+| [`NlaEditor.delete_selected`](#nlaeditordelete_selected) | Deletes the selected clips (or the picked empty track). |
+| [`NlaEditor.frame_all`](#nlaeditorframe_all) | Frames every clip. |
+
+#### nla
+
+**Synopsis:** `qt_shell.api.nla(show=False)`  
+**Returns:** NlaEditor or None
+
+The Nonlinear Animation editor – Blender's NLA with Maya's Time Editor feel: actions as clips on tracks, blending, looping, animation layers (Window → Nonlinear Animation, Timeline → Keying). show=True opens it.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `show` | bool | Open (raise) the dock. |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+```
+
+#### NlaEditor.refresh
+
+**Synopsis:** `NlaEditor.refresh(force=False)`  
+**Returns:** None
+
+Reads the tracks and clips again.
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.refresh(force=True)
+```
+
+#### NlaEditor.set_only_selected
+
+**Synopsis:** `NlaEditor.set_only_selected(on=True)`  
+**Returns:** None
+
+Selected objects only, or every animated object of the scene.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `on` | bool | Only Selected. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.set_only_selected(True)
+```
+
+#### NlaEditor.owners_info
+
+**Synopsis:** `NlaEditor.owners_info()`  
+**Returns:** list of dict
+
+The listed objects with their active action, tweak state and tracks with their clips (name, action, start, end, action range, scale, repeat, blend in / out, blend type, extrapolation, mute, select, type).
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+for o in nla.owners_info():
+    print(o['owner'], o['action'], [t['name'] for t in o['tracks']])
+```
+
+#### NlaEditor.push_down
+
+**Synopsis:** `NlaEditor.push_down(owner=None)`  
+**Returns:** int
+
+Makes the active action a clip on a new top track (Blender's Push Down); owner = object name, default: every listed object with an action. Returns how many.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `owner` | str or None | Object name / owner label. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.push_down(box)
+```
+
+#### NlaEditor.add_track
+
+**Synopsis:** `NlaEditor.add_track(owner=None, name=None)`  
+**Returns:** str
+
+Adds a track above the picked one (or on top). Returns its name.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `owner` | str or None | Object name. |
+| `name` | str or None | Track name. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.add_track(box, 'Extra')
+```
+
+#### NlaEditor.add_clip
+
+**Synopsis:** `NlaEditor.add_clip(owner, action, frame=None, track=None)`  
+**Returns:** str
+
+Adds an action as a clip at frame (default: the current frame) on track (default: the picked one if there is room, else a new track). Returns the clip name.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `owner` | str | Object name. |
+| `action` | str | Action name. |
+| `frame` | float or None | Start frame. |
+| `track` | str or None | Track name. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.push_down(box)
+nla.add_clip(box, act, frame=40)
+```
+
+#### NlaEditor.add_layer
+
+**Synopsis:** `NlaEditor.add_layer(owner=None, blend='ADD')`  
+**Returns:** str
+
+Maya's Animation Layer: a new top track with an empty action over the scene range (blend Add), opened in tweak mode so new keys go into it. The active action is pushed down first. Returns the clip name.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `owner` | str or None | Object name. |
+| `blend` | str | ADD, COMBINE, REPLACE, SUBTRACT, MULTIPLY. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.add_layer(box)
+nla.tweak(False)
+```
+
+#### NlaEditor.select
+
+**Synopsis:** `NlaEditor.select(owner, track, strip, add=False, toggle=False)`  
+**Returns:** bool
+
+Selects a clip (the picked one in the panel).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `owner` | str | Owner label as listed. |
+| `track` | str | Track name. |
+| `strip` | str | Clip name. |
+| `add` | bool | Keep the other selected clips. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.push_down(box)
+clip = nla.owners_info()[0]['tracks'][0]['clips'][0]['name']
+track = nla.owners_info()[0]['tracks'][0]['name']
+nla.select(box, track, clip)
+print(nla.selected())
+```
+
+#### NlaEditor.selected
+
+**Synopsis:** `NlaEditor.selected()`  
+**Returns:** list of (str, str, str)
+
+(owner, track, clip) of the selected clips.
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.push_down(box)
+clip = nla.owners_info()[0]['tracks'][0]['clips'][0]['name']
+track = nla.owners_info()[0]['tracks'][0]['name']
+nla.select(box, track, clip)
+print(nla.selected())
+```
+
+#### NlaEditor.set_strip
+
+**Synopsis:** `NlaEditor.set_strip(owner, track, strip, **props)`  
+**Returns:** bool
+
+Sets clip properties: name, action, frame_start (moves it), frame_end, action_frame_start, action_frame_end, scale, repeat, blend_in, blend_out, use_auto_blend, blend_type, extrapolation, influence, use_reverse, use_sync_length, mute.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `props` | keywords | Clip properties. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.push_down(box)
+clip = nla.owners_info()[0]['tracks'][0]['clips'][0]['name']
+track = nla.owners_info()[0]['tracks'][0]['name']
+nla.select(box, track, clip)
+nla.set_strip(box, track, clip, repeat=2, blend_in=4)
+```
+
+#### NlaEditor.set_selected
+
+**Synopsis:** `NlaEditor.set_selected(**props)`  
+**Returns:** int
+
+Sets properties (see set_strip) on every selected clip.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `props` | keywords | Clip properties. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.push_down(box)
+clip = nla.owners_info()[0]['tracks'][0]['clips'][0]['name']
+track = nla.owners_info()[0]['tracks'][0]['name']
+nla.select(box, track, clip)
+nla.set_selected(blend_type='ADD', scale=2.0)
+```
+
+#### NlaEditor.move_selected
+
+**Synopsis:** `NlaEditor.move_selected(frames, tracks=0)`  
+**Returns:** int
+
+Moves the selected clips by frames, and by tracks down (+) / up (−) on screen within their object.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `frames` | float | Frames. |
+| `tracks` | int | Tracks. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.push_down(box)
+clip = nla.owners_info()[0]['tracks'][0]['clips'][0]['name']
+track = nla.owners_info()[0]['tracks'][0]['name']
+nla.select(box, track, clip)
+nla.move_selected(10)
+```
+
+#### NlaEditor.edge_edit
+
+**Synopsis:** `NlaEditor.edge_edit(owner, track, strip, side, how, frames)`  
+**Returns:** bool
+
+What dragging a clip edge does: how = trim (the played part of the action), scale or repeat (loop); side = left / right.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `side` | str | left or right. |
+| `how` | str | trim, scale or repeat. |
+| `frames` | float | Frames the edge moves. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.push_down(box)
+clip = nla.owners_info()[0]['tracks'][0]['clips'][0]['name']
+track = nla.owners_info()[0]['tracks'][0]['name']
+nla.select(box, track, clip)
+nla.edge_edit(box, track, clip, 'right', 'repeat', 23)
+```
+
+#### NlaEditor.set_track
+
+**Synopsis:** `NlaEditor.set_track(owner, track, name=None, mute=None, solo=None, lock=None)`  
+**Returns:** bool
+
+Renames / mutes / solos / locks a track.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `track` | str | Track name. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.push_down(box)
+clip = nla.owners_info()[0]['tracks'][0]['clips'][0]['name']
+track = nla.owners_info()[0]['tracks'][0]['name']
+nla.select(box, track, clip)
+nla.set_track(box, track, name='Base', solo=False)
+```
+
+#### NlaEditor.set_action
+
+**Synopsis:** `NlaEditor.set_action(owner, action)`  
+**Returns:** bool
+
+Sets the active action of owner ('' = none).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `action` | str | Action name or ''. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.set_action(box, '')
+nla.set_action(box, act)
+```
+
+#### NlaEditor.tweak
+
+**Synopsis:** `NlaEditor.tweak(on=True)`  
+**Returns:** bool
+
+True: edit the picked clip's action (Blender's tweak mode – keys go into it); False: stop.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `on` | bool | Tweak on / off. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.push_down(box)
+clip = nla.owners_info()[0]['tracks'][0]['clips'][0]['name']
+track = nla.owners_info()[0]['tracks'][0]['name']
+nla.select(box, track, clip)
+nla.tweak(True)
+nla.tweak(False)
+```
+
+#### NlaEditor.split_selected
+
+**Synopsis:** `NlaEditor.split_selected()`  
+**Returns:** bool
+
+Splits the selected clips at the current frame.
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.push_down(box)
+clip = nla.owners_info()[0]['tracks'][0]['clips'][0]['name']
+track = nla.owners_info()[0]['tracks'][0]['name']
+nla.select(box, track, clip)
+bpy.context.scene.frame_set(12)
+nla.split_selected()
+```
+
+#### NlaEditor.duplicate_selected
+
+**Synopsis:** `NlaEditor.duplicate_selected()`  
+**Returns:** bool
+
+Duplicates the selected clips.
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.push_down(box)
+clip = nla.owners_info()[0]['tracks'][0]['clips'][0]['name']
+track = nla.owners_info()[0]['tracks'][0]['name']
+nla.select(box, track, clip)
+nla.duplicate_selected()
+```
+
+#### NlaEditor.mute_selected
+
+**Synopsis:** `NlaEditor.mute_selected(on=None)`  
+**Returns:** int
+
+Mutes (True) / unmutes (False) the selected clips; None toggles.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `on` | bool or None | Mute. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.push_down(box)
+clip = nla.owners_info()[0]['tracks'][0]['clips'][0]['name']
+track = nla.owners_info()[0]['tracks'][0]['name']
+nla.select(box, track, clip)
+nla.mute_selected(True)
+nla.mute_selected(False)
+```
+
+#### NlaEditor.sync_length
+
+**Synopsis:** `NlaEditor.sync_length()`  
+**Returns:** bool
+
+Updates the selected clips' action range to their action's keys.
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.push_down(box)
+clip = nla.owners_info()[0]['tracks'][0]['clips'][0]['name']
+track = nla.owners_info()[0]['tracks'][0]['name']
+nla.select(box, track, clip)
+nla.sync_length()
+```
+
+#### NlaEditor.nla_op
+
+**Synopsis:** `NlaEditor.nla_op(name, message, **props)`  
+**Returns:** set
+
+Runs Blender's bpy.ops.nla.<name> on the selected clips (apply_scale, clear_scale, snap, transition_add, meta_add, swap …), then an undo step.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` | str | Operator name. |
+| `message` | str | Undo name. |
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.push_down(box)
+clip = nla.owners_info()[0]['tracks'][0]['clips'][0]['name']
+track = nla.owners_info()[0]['tracks'][0]['name']
+nla.select(box, track, clip)
+nla.nla_op('snap', 'Snap Clips', type='NEAREST_FRAME')
+```
+
+#### NlaEditor.delete_selected
+
+**Synopsis:** `NlaEditor.delete_selected()`  
+**Returns:** int
+
+Deletes the selected clips (or the picked empty track).
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.push_down(box)
+clip = nla.owners_info()[0]['tracks'][0]['clips'][0]['name']
+track = nla.owners_info()[0]['tracks'][0]['name']
+nla.select(box, track, clip)
+nla.delete_selected()
+```
+
+#### NlaEditor.frame_all
+
+**Synopsis:** `NlaEditor.frame_all()`  
+**Returns:** None
+
+Frames every clip.
+
+**Example** (✔ tested)
+
+```python
+import bpy, qt_shell
+
+bpy.ops.mesh.primitive_cube_add(); ob = bpy.context.object; box = ob.name
+ob.location.x = 0; ob.keyframe_insert("location", frame=1)
+ob.location.x = 5; ob.keyframe_insert("location", frame=24)
+act = ob.animation_data.action.name
+nla = qt_shell.api.nla(show=True)
+nla.refresh()
+nla.frame_all()
 ```
 
 ### 15 UV editor

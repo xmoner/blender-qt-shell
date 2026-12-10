@@ -644,6 +644,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.dope_sheet = DopeSheet(hub, self)
         from .drivers_editor import DriversEditor
         self.drivers = DriversEditor(hub, self)
+        from .nla_editor import NlaEditor
+        self.nla = NlaEditor(hub, self)
         self.uv_editor.canvas.status.connect(lambda s: self.statusBar().showMessage(s, 4000))
         self.docks = {}
         self._dock("outliner", "Outliner", self.outliner, QtCore.Qt.RightDockWidgetArea)
@@ -657,6 +659,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._dock("graph_editor", "Graph editor", self.graph_editor, QtCore.Qt.BottomDockWidgetArea)
         self._dock("dope_sheet", "Dope Sheet", self.dope_sheet, QtCore.Qt.BottomDockWidgetArea)
         self._dock("drivers", "Drivers", self.drivers, QtCore.Qt.BottomDockWidgetArea)
+        self._dock("nla", "Nonlinear Animation", self.nla, QtCore.Qt.BottomDockWidgetArea)
         self._dock("image_editor", "Image editor", self.image_editor, QtCore.Qt.BottomDockWidgetArea)
         self._dock("sequencer", "Video sequencer", self.sequencer, QtCore.Qt.BottomDockWidgetArea)
         self._dock("spreadsheet", "Spreadsheet", self.spreadsheet, QtCore.Qt.BottomDockWidgetArea)
@@ -673,6 +676,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.docks["dope_sheet"].hide()          # Window → Dope Sheet / the Animation workspace
         self.tabifyDockWidget(self.docks["timeline"], self.docks["drivers"])
         self.docks["drivers"].hide()             # Window → Drivers / Timeline → Keying → Drivers
+        self.tabifyDockWidget(self.docks["timeline"], self.docks["nla"])
+        self.docks["nla"].hide()                 # Window → Nonlinear Animation / Timeline → Keying
         self.tabifyDockWidget(self.docks["timeline"], self.docks["image_editor"])
         self.tabifyDockWidget(self.docks["timeline"], self.docks["sequencer"])
         self.docks["sequencer"].hide()           # Window → Video sequencer / the Video Editing workspace
@@ -1328,6 +1333,7 @@ class MainWindow(QtWidgets.QMainWindow):
         sc("window.find_all", lambda: self.find_all())
         sc("window.set_driven_key", lambda: self.show_set_driven_key())
         sc("window.drivers", lambda: self.show_drivers())
+        sc("window.nla", lambda: self.show_nla())
         sc("window.render", lambda: self.render_image(False))
         sc("window.render_anim", lambda: self.render_image(True))
         # Esc cancels a running render; enabled only while rendering, so Esc keeps its other uses
@@ -2230,6 +2236,19 @@ class MainWindow(QtWidgets.QMainWindow):
         except Exception as ex:
             bridge.log(f"Update check: {ex}", "WARNING")
 
+    def show_nla(self):
+        """Window → Nonlinear Animation: tracks, clips and animation layers (Blender's NLA, Maya's Time Editor)."""
+        d = self.docks.get("nla")
+        if d is not None:
+            if not d.isVisible() and not d.isFloating():      # it needs width: next to the Timeline / Dope Sheet
+                t = self.docks.get("timeline")
+                if t is not None and t.isVisible() and not t.isFloating():
+                    self.tabifyDockWidget(t, d)
+            d.show()
+            d.raise_()
+        self.nla.refresh(force=True)
+        return self.nla
+
     def show_drivers(self):
         """Window → Drivers: the overview / editor of every driver and driven key."""
         d = self.docks.get("drivers")
@@ -2520,7 +2539,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.tabifyDockWidget(self.docks["timeline"], self.docks["text_editor"])
         self.tabifyDockWidget(self.docks["timeline"], self.docks["graph_editor"])
         self.tabifyDockWidget(self.docks["timeline"], self.docks["image_editor"])
-        for name in ("dope_sheet", "drivers"):  # hidden unless asked for (Window menu / Animation workspace)
+        for name in ("dope_sheet", "drivers", "nla"):  # hidden unless asked for (Window menu / Animation workspace)
             ds = self.docks[name]
             ds.setFloating(False)
             self.addDockWidget(QtCore.Qt.BottomDockWidgetArea, ds)
