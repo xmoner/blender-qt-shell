@@ -126,6 +126,7 @@ class LastOperatorPanel(QtWidgets.QWidget):
         self._applied = None          # values of the last finished run
         self._has_step = False        # the last run left an undo step (else the next redo must not undo)
         self._mark = None             # undo state right after the last run – see _stale()
+        self._mode0 = None            # the mode the operator started in – an undo must land there again
         # throttle, not debounce: while a number is dragged the operator is redone continuously
         # (~30 ms apart, one redo at a time) instead of only 250 ms after the last change
         self._timer = QtCore.QTimer(self)
@@ -197,6 +198,7 @@ class LastOperatorPanel(QtWidgets.QWidget):
         self._pending = False
         self._has_step = True
         self._mark = self._now_mark()
+        self._mode0 = bridge.Flags.mode_before_op or None
         self.title.setText(tr(rna.name))
         self.form = QtWidgets.QWidget()
         fl = QtWidgets.QVBoxLayout(self.form)
@@ -305,12 +307,23 @@ class LastOperatorPanel(QtWidgets.QWidget):
             self.hub.hold_frame(True)       # the 3D view keeps its picture until the new run
             run_op("ed.undo")
 
+        mode = self._mode0
+
         def again():
             try:
+                if self._has_step and mode and self._now_mark()[2] != mode:
+                    # the undo left the mode the operator ran in – it went past the operator's own step
+                    # (a mode change without an undo step): put it back and stop adjusting
+                    run_op("ed.redo")
+                    bridge.log(f"Adjust Last Operation: {idname} can't be adjusted any more "
+                               "(its undo step is gone).", "WARNING")
+                    self.clear()
+                    return
                 res = run_op(idname, values)
                 self._has_step = "FINISHED" in (res or set())
                 self._applied = values
                 self._mark = self._now_mark()
+                self._mode0 = bridge.Flags.mode_before_op or mode
             finally:
                 self._redoing = False
                 self.hub.hold_frame(False)

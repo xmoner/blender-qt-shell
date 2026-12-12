@@ -20,6 +20,7 @@ class Flags:
     edit_version = 0      # +1 on every scene edit / undo / load (not on frame changes) – playback cache
     reload_count = 0      # +1 on every undo / redo / file load, set at once by Blender's handler: Python objects
                           # of non-ID data (F-curves, keys …) kept from before are invalid after it changed
+    mode_before_op = ""   # the mode the last run_op operator started in (Adjust Last Operation)
     undo_pushes = 0       # +1 on every undo step Qt Shell pushes (undo_push, operators with their own undo) –
                           # Adjust Last Operation checks that its step is still the last one
 
@@ -302,6 +303,7 @@ def run_op(idname, props=None, ctx=None, invoke=False):
         own_undo = not idname.startswith("ed.") and (
             _mode_now() in OWN_UNDO_MODES or idname == "sculpt.sculptmode_toggle"
             or (idname == "object.mode_set" and props.get("mode") in OWN_UNDO_MODES))
+        mode0 = _mode_now()
         try:
             global op_depth
             op_depth += 1
@@ -327,7 +329,10 @@ def run_op(idname, props=None, ctx=None, invoke=False):
         # Operators called from Python don't push an undo step themselves → push it for them.
         if "FINISHED" in res and not idname.startswith("ed.") and not own_undo:
             try:
-                if "UNDO" in (op.bl_options or set()):
+                # object.mode_set has no UNDO flag (Blender's UI pushes the mode change by itself) – without a
+                # step, undoing the first edit after entering Edit Mode left Edit Mode (Adjust Last Operation:
+                # Bisect ran again in Object Mode – poll() failed, 0.139.6)
+                if "UNDO" in (op.bl_options or set()) or (idname in MODE_SET_OPS and _mode_now() != mode0):
                     undo_push(op_label(idname))
             except Exception:
                 pass
@@ -337,6 +342,7 @@ def run_op(idname, props=None, ctx=None, invoke=False):
             except Exception:
                 pass
         if after_op_hook is not None:
+            Flags.mode_before_op = mode0
             try:
                 after_op_hook(idname, props, res)
             except Exception:
@@ -380,6 +386,7 @@ def _sculpt_refresh(full):
     later(_go)
 
 OWN_UNDO_MODES = ("SCULPT",)
+MODE_SET_OPS = ("object.mode_set",)   # mode changes without an UNDO flag – run_op pushes a step for them
 
 
 def _mode_now():
