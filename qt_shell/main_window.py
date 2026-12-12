@@ -125,6 +125,7 @@ class LastOperatorPanel(QtWidgets.QWidget):
         self._pending = False         # values changed while it was in flight → redo again afterwards
         self._applied = None          # values of the last finished run
         self._has_step = False        # the last run left an undo step (else the next redo must not undo)
+        self._mark = None             # undo state right after the last run – see _stale()
         # throttle, not debounce: while a number is dragged the operator is redone continuously
         # (~30 ms apart, one redo at a time) instead of only 250 ms after the last change
         self._timer = QtCore.QTimer(self)
@@ -134,6 +135,10 @@ class LastOperatorPanel(QtWidgets.QWidget):
         self.hub = hub
         hub.op_done.connect(self.on_op)
         hub.file_loaded.connect(self.clear)
+        hub.undo_done.connect(self._check_stale)
+        # later steps (selection clicks, Qt G / R / S, mode changes …) hide the panel like Blender's
+        for sig in (hub.selection_changed, hub.data_changed, hub.mode_changed):
+            sig.connect(lambda *_a: QtCore.QTimer.singleShot(0, self._check_stale))
 
     def clear(self):
         if self.form is not None:
@@ -146,6 +151,26 @@ class LastOperatorPanel(QtWidgets.QWidget):
             self.form = None
         self.title.setText("No operation")
         self.idname = None
+        self._mark = None
+
+    @staticmethod
+    def _now_mark():
+        try:
+            mode = bpy.context.mode
+        except Exception:
+            mode = ""
+        return (bridge.Flags.undo_pushes, bridge.Flags.reload_count, mode)
+
+    def _stale(self):
+        """The operator's undo step is no longer the last one: an undo / redo, a selection click or any other
+        edit came after it. A redo (undo + run again) would then undo that later step instead – after Ctrl+Z
+        even the step before the operator (Bisect ran again in Object Mode: poll() failed). Blender hides
+        its panel then too."""
+        return self._mark is not None and self._mark != self._now_mark()
+
+    def _check_stale(self):
+        if self.idname and not self._redoing and self._stale():
+            self.clear()
 
     def on_op(self, idname, props, result):
         if self._redoing or idname.startswith(("ed.", "wm.", "screen.", "qtshell.")):
@@ -171,6 +196,7 @@ class LastOperatorPanel(QtWidgets.QWidget):
         self._applied = dict(props)
         self._pending = False
         self._has_step = True
+        self._mark = self._now_mark()
         self.title.setText(tr(rna.name))
         self.form = QtWidgets.QWidget()
         fl = QtWidgets.QVBoxLayout(self.form)
@@ -267,6 +293,9 @@ class LastOperatorPanel(QtWidgets.QWidget):
             return
         if self.values == self._applied:
             return
+        if self._stale():
+            self.clear()
+            return
         # undo and the re-run must happen in different ticks of Blender's loop,
         # otherwise the depsgraph works with data that undo has just freed (crash).
         self._redoing = True
@@ -281,6 +310,7 @@ class LastOperatorPanel(QtWidgets.QWidget):
                 res = run_op(idname, values)
                 self._has_step = "FINISHED" in (res or set())
                 self._applied = values
+                self._mark = self._now_mark()
             finally:
                 self._redoing = False
                 self.hub.hold_frame(False)

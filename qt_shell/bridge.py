@@ -20,6 +20,8 @@ class Flags:
     edit_version = 0      # +1 on every scene edit / undo / load (not on frame changes) – playback cache
     reload_count = 0      # +1 on every undo / redo / file load, set at once by Blender's handler: Python objects
                           # of non-ID data (F-curves, keys …) kept from before are invalid after it changed
+    undo_pushes = 0       # +1 on every undo step Qt Shell pushes (undo_push, operators with their own undo) –
+                          # Adjust Last Operation checks that its step is still the last one
 
 
 _log_listeners = []
@@ -314,6 +316,8 @@ def run_op(idname, props=None, ctx=None, invoke=False):
         except Exception as ex:
             log(f"{idname}: {ex}".strip(), "ERROR")
             res = {"CANCELLED"}
+        if own_undo and "FINISHED" in res:
+            Flags.undo_pushes += 1
         if "FINISHED" in res and _mode_now() == "SCULPT":
             if own_undo:
                 # the offscreen 3D view keeps the old sculpt batches until the object is tagged
@@ -386,6 +390,7 @@ def _mode_now():
 
 
 def undo_push(message="Qt Shell"):
+    Flags.undo_pushes += 1
     try:
         with blender_context():
             bpy.ops.ed.undo_push(message=message)
