@@ -22,6 +22,7 @@ HOLDER = {
     "sdk": "sdk = qt_shell.api.set_driven_key()",
     "drivers": "drv = qt_shell.api.drivers()",
     "nla": "nla = qt_shell.api.nla()",
+    "track": "te = qt_shell.api.track_editor()",
     "uv": "uv = qt_shell.api.uv_editor()  (UVCanvas: uv.canvas)",
     "render": "rv = qt_shell.api.render_view()",
     "player": "player = qt_shell.api.main_window().anim_player",

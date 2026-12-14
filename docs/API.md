@@ -993,7 +993,7 @@ image_editor.ensure_compositor()      # compositor nodes (Render Layers → Grou
 
 Every command of the API on its own, like Maya's command documentation: synopsis, return value, description, parameters and an example you can paste into the **Console** or the **Text editor**. The same text appears in the Text editor's **Quick Help** (F1 on a name). The examples use `C:/out/…` and `C:/clips/…` for files – change the paths to yours. Every example marked ✔ is run by an automatic test in Blender 5.2.
 
-[Window and status bar](#15-window-and-status-bar) · [Docks (panels)](#15-docks-panels) · [Menu items and shortcuts](#15-menu-items-and-shortcuts) · [3D views](#15-3d-views) · [Viewport layout](#15-viewport-layout) · [Overlays](#15-overlays) · [Events](#15-events) · [Ownership and cleanup](#15-ownership-and-cleanup) · [Toolbar tools and operators](#15-toolbar-tools-and-operators) · [Scripts (qt_shell.scripts)](#15-scripts-qt_shellscripts) · [Shelf files (qt_shell.shelf)](#15-shelf-files-qt_shellshelf) · [Timeline](#15-timeline) · [Outliner](#15-outliner) · [Graph editor](#15-graph-editor) · [Dope Sheet](#15-dope-sheet) · [Set Driven Key](#15-set-driven-key) · [Drivers](#15-drivers) · [Nonlinear Animation](#15-nonlinear-animation) · [UV editor](#15-uv-editor) · [Render View](#15-render-view) · [Animation Player](#15-animation-player) · [Image editor](#15-image-editor) · [Video Sequencer](#15-video-sequencer) · [Spreadsheet](#15-spreadsheet) · [Blue Pencil, burn-in and annotations](#15-blue-pencil-burn-in-and-annotations) · [Updates](#15-updates)
+[Window and status bar](#15-window-and-status-bar) · [Docks (panels)](#15-docks-panels) · [Menu items and shortcuts](#15-menu-items-and-shortcuts) · [3D views](#15-3d-views) · [Viewport layout](#15-viewport-layout) · [Overlays](#15-overlays) · [Events](#15-events) · [Ownership and cleanup](#15-ownership-and-cleanup) · [Toolbar tools and operators](#15-toolbar-tools-and-operators) · [Scripts (qt_shell.scripts)](#15-scripts-qt_shellscripts) · [Shelf files (qt_shell.shelf)](#15-shelf-files-qt_shellshelf) · [Timeline](#15-timeline) · [Outliner](#15-outliner) · [Graph editor](#15-graph-editor) · [Dope Sheet](#15-dope-sheet) · [Set Driven Key](#15-set-driven-key) · [Drivers](#15-drivers) · [Nonlinear Animation](#15-nonlinear-animation) · [Track Editor (motion tracking)](#15-track-editor-motion-tracking) · [UV editor](#15-uv-editor) · [Render View](#15-render-view) · [Animation Player](#15-animation-player) · [Image editor](#15-image-editor) · [Video Sequencer](#15-video-sequencer) · [Spreadsheet](#15-spreadsheet) · [Blue Pencil, burn-in and annotations](#15-blue-pencil-burn-in-and-annotations) · [Updates](#15-updates)
 
 ### 15 Window and status bar
 
@@ -5627,6 +5627,832 @@ act = ob.animation_data.action.name
 nla = qt_shell.api.nla(show=True)
 nla.refresh()
 nla.frame_all()
+```
+
+### 15 Track Editor (motion tracking)
+
+The methods below belong to the object you get with `te = qt_shell.api.track_editor()`.
+
+| Command | Description |
+|---|---|
+| [`track_editor`](#track_editor) | The Track Editor – motion tracking like Blender's Movie Clip Editor, made simpler: a guided workflow (clip → points → track → clean → solve → scene), a frame bar that shows where fewer than 8 points are tracked, double click adds a point (Window → Track Editor…). |
+| [`TrackEditor.open_clip`](#trackeditoropen_clip) | Opens a movie or an image sequence (its first file) as a Movie Clip and shows it. |
+| [`TrackEditor.open_dialog`](#trackeditoropen_dialog) | A file dialog – opens the chosen movie / image sequence (as open_clip). |
+| [`TrackEditor.clips`](#trackeditorclips) | Names of the Movie Clips of the file. |
+| [`TrackEditor.set_clip`](#trackeditorset_clip) | Shows the Movie Clip `name` (LookupError lists the clips when there is none of that name). |
+| [`TrackEditor.clip_info`](#trackeditorclip_info) | name, filepath, size, frames, frame_start, fps, solved, error of the shown clip. |
+| [`TrackEditor.use_clip_frames`](#trackeditoruse_clip_frames) | The scene's frame range and fps follow the clip. |
+| [`TrackEditor.set_frame`](#trackeditorset_frame) | Goes to a scene frame (kept inside the clip). |
+| [`TrackEditor.step_frame`](#trackeditorstep_frame) | Moves d frames forwards / backwards. |
+| [`TrackEditor.add_point`](#trackeditoradd_point) | A new point at pixel (x, y) of the clip (from the bottom left) on the current frame – selected. |
+| [`TrackEditor.find_points`](#trackeditorfind_points) | Finds good points on the current frame (Blender's Detect Features); they are selected. |
+| [`TrackEditor.set_quality`](#trackeditorset_quality) | Pattern / search size, motion model and match of new points and the selected ones. |
+| [`TrackEditor.track`](#trackeditortrack) | Tracks the selected points from the current frame. |
+| [`TrackEditor.track_both`](#trackeditortrack_both) | Tracks the selected points forwards and backwards from the current frame and comes back to it. |
+| [`TrackEditor.auto_track`](#trackeditorauto_track) | Find Points + track them both ways. |
+| [`TrackEditor.tracks_info`](#trackeditortracks_info) | name, frames, first, last, error, select, hide, lock, position (pixels on the current frame) of every point. |
+| [`TrackEditor.track_info`](#trackeditortrack_info) | The info of one point. |
+| [`TrackEditor.select`](#trackeditorselect) | Selects points by name. |
+| [`TrackEditor.select_all`](#trackeditorselect_all) | Selects / deselects every visible point. |
+| [`TrackEditor.selected`](#trackeditorselected) | Names of the selected points. |
+| [`TrackEditor.move_selected`](#trackeditormove_selected) | Moves the selected points on the current frame (normalized clip units – a keyframe). |
+| [`TrackEditor.set_track`](#trackeditorset_track) | Changes one point: name, hide, lock, pattern_size, search_size (pixels), motion_model, pattern_match, correlation_min, color=(r, g, b). |
+| [`TrackEditor.set_selected`](#trackeditorset_selected) | Changes every selected point (as set_track; lock=None flips the lock). |
+| [`TrackEditor.show_all`](#trackeditorshow_all) | Shows the hidden points. |
+| [`TrackEditor.clear_path`](#trackeditorclear_path) | Clears the selected points' path: 'UPTO' (before the frame), 'REMAINED' (after), 'ALL'. |
+| [`TrackEditor.delete_selected`](#trackeditordelete_selected) | Deletes the selected points. |
+| [`TrackEditor.clean`](#trackeditorclean) | Removes points tracked on fewer frames / (after solving) with a bigger error. |
+| [`TrackEditor.coverage`](#trackeditorcoverage) | {scene frame: points tracked on it} over the whole clip. |
+| [`TrackEditor.weak_frames`](#trackeditorweak_frames) | Scene frames with fewer than 8 tracked points – the camera can't be solved there. |
+| [`TrackEditor.set_camera`](#trackeditorset_camera) | Focal length / sensor width (mm) of the camera that shot the clip. |
+| [`TrackEditor.solve`](#trackeditorsolve) | Solves the camera motion. |
+| [`TrackEditor.apply_to_camera`](#trackeditorapply_to_camera) | The scene camera follows the solve (Camera Solver constraint), shows the clip as its background and gets the clip's lens, frame range and resolution. |
+| [`TrackEditor.orient`](#trackeditororient) | Orients the solved scene by the selected points: 'FLOOR' / 'WALL' (3 points), 'ORIGIN' (1), 'X' / 'Y' (1). |
+| [`TrackEditor.set_scale`](#trackeditorset_scale) | The two selected (solved) points are `distance` apart. |
+| [`TrackEditor.to_empties`](#trackeditorto_empties) | An empty follows each selected (solved) point. |
+| [`TrackEditor.play`](#trackeditorplay) | Plays the clip in the editor (stop() stops). |
+| [`TrackEditor.stop`](#trackeditorstop) | Stops playing. |
+| [`TrackEditor.frame_all`](#trackeditorframe_all) | Fits the whole picture into the view. |
+| [`TrackEditor.set_docked`](#trackeditorset_docked) | True: a dock of the Qt Shell window; False: a separate window. |
+| [`TrackEditor.refresh`](#trackeditorrefresh) | Reads the clip's points again. |
+
+#### track_editor
+
+**Synopsis:** `qt_shell.api.track_editor(show=False)`  
+**Returns:** TrackEditor or None
+
+The Track Editor – motion tracking like Blender's Movie Clip Editor, made simpler: a guided workflow (clip → points → track → clean → solve → scene), a frame bar that shows where fewer than 8 points are tracked, double click adds a point (Window → Track Editor…). show=True opens it.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `show` | bool | Open (raise) the window / dock. |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+
+te = qt_shell.api.track_editor(show=True)
+print(te.clips())
+```
+
+#### TrackEditor.open_clip
+
+**Synopsis:** `TrackEditor.open_clip(filepath)`  
+**Returns:** str
+
+Opens a movie or an image sequence (its first file) as a Movie Clip and shows it. Returns the clip's name.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `filepath` | str | Movie (mp4, mov …) or the first file of an image sequence. |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+```
+
+#### TrackEditor.open_dialog
+
+**Synopsis:** `TrackEditor.open_dialog()`  
+**Returns:** None
+
+A file dialog – opens the chosen movie / image sequence (as open_clip).
+
+**Example** (not run by the test – opens a file dialog)
+
+```python
+import qt_shell
+
+qt_shell.api.track_editor(show=True).open_dialog()
+```
+
+#### TrackEditor.clips
+
+**Synopsis:** `TrackEditor.clips()`  
+**Returns:** list of str
+
+Names of the Movie Clips of the file.
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+print(te.clips())
+```
+
+#### TrackEditor.set_clip
+
+**Synopsis:** `TrackEditor.set_clip(name)`  
+**Returns:** str
+
+Shows the Movie Clip `name` (LookupError lists the clips when there is none of that name).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` | str | Name of a Movie Clip. |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.set_clip(te.clips()[0])
+```
+
+#### TrackEditor.clip_info
+
+**Synopsis:** `TrackEditor.clip_info()`  
+**Returns:** dict
+
+name, filepath, size, frames, frame_start, fps, solved, error of the shown clip.
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+print(te.clip_info())
+```
+
+#### TrackEditor.use_clip_frames
+
+**Synopsis:** `TrackEditor.use_clip_frames()`  
+**Returns:** (int, int)
+
+The scene's frame range and fps follow the clip. Returns (start, end).
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.use_clip_frames()
+```
+
+#### TrackEditor.set_frame
+
+**Synopsis:** `TrackEditor.set_frame(frame)`  
+**Returns:** int
+
+Goes to a scene frame (kept inside the clip). Returns the frame.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `frame` | int | Scene frame. |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.set_frame(10)
+```
+
+#### TrackEditor.step_frame
+
+**Synopsis:** `TrackEditor.step_frame(d)`  
+**Returns:** int
+
+Moves d frames forwards / backwards.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `d` | int | Frames, negative = back. |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.step_frame(1)
+```
+
+#### TrackEditor.add_point
+
+**Synopsis:** `TrackEditor.add_point(x, y, name='')`  
+**Returns:** str
+
+A new point at pixel (x, y) of the clip (from the bottom left) on the current frame – selected. Returns its name.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `x, y` | float | Pixels from the bottom left. |
+| `name` | str | Name (empty = Blender's Track, Track.001 …). |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+name = te.add_point(480, 270)
+print(te.track_info(name))
+```
+
+#### TrackEditor.find_points
+
+**Synopsis:** `TrackEditor.find_points(amount='NORMAL')`  
+**Returns:** int
+
+Finds good points on the current frame (Blender's Detect Features); they are selected. Returns how many.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `amount` | str | 'FEW' / 'NORMAL' / 'MANY'. |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+print(te.find_points('NORMAL'))
+```
+
+#### TrackEditor.set_quality
+
+**Synopsis:** `TrackEditor.set_quality(preset='BALANCED')`  
+**Returns:** str
+
+Pattern / search size, motion model and match of new points and the selected ones.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `preset` | str | 'FAST' / 'BALANCED' / 'PRECISE'. |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.set_quality('PRECISE')
+```
+
+#### TrackEditor.track
+
+**Synopsis:** `TrackEditor.track(direction='FORWARD', whole=True)`  
+**Returns:** int
+
+Tracks the selected points from the current frame. Returns how many are still tracked where it stopped.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `direction` | str | 'FORWARD' / 'BACKWARD'. |
+| `whole` | bool | False = one frame only. |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.find_points('NORMAL')
+te.track('FORWARD')
+```
+
+#### TrackEditor.track_both
+
+**Synopsis:** `TrackEditor.track_both()`  
+**Returns:** (int, int)
+
+Tracks the selected points forwards and backwards from the current frame and comes back to it.
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.find_points('NORMAL')
+te.set_frame(40)
+te.track_both()
+```
+
+#### TrackEditor.auto_track
+
+**Synopsis:** `TrackEditor.auto_track(amount=None)`  
+**Returns:** int
+
+Find Points + track them both ways. Returns the number of points.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `amount` | str | As find_points. |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+print(te.auto_track('NORMAL'))
+```
+
+#### TrackEditor.tracks_info
+
+**Synopsis:** `TrackEditor.tracks_info()`  
+**Returns:** list of dict
+
+name, frames, first, last, error, select, hide, lock, position (pixels on the current frame) of every point.
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.find_points('NORMAL')
+for t in te.tracks_info():
+    print(t['name'], t['frames'], t['position'])
+```
+
+#### TrackEditor.track_info
+
+**Synopsis:** `TrackEditor.track_info(name)`  
+**Returns:** dict
+
+The info of one point.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `name` | str | Point name. |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+print(te.track_info(te.add_point(100, 100)))
+```
+
+#### TrackEditor.select
+
+**Synopsis:** `TrackEditor.select(names, add=False, toggle=False)`  
+**Returns:** list of str
+
+Selects points by name. Returns the selected names.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `names` | list of str | Point names. |
+| `add` | bool | Keep the others. |
+| `toggle` | bool | Flip them. |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.find_points('NORMAL')
+te.select([t['name'] for t in te.tracks_info()][:3])
+```
+
+#### TrackEditor.select_all
+
+**Synopsis:** `TrackEditor.select_all(on=True)`  
+**Returns:** list of str
+
+Selects / deselects every visible point.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `on` | bool | Select or deselect. |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.find_points('NORMAL')
+te.select_all(False)
+```
+
+#### TrackEditor.selected
+
+**Synopsis:** `TrackEditor.selected()`  
+**Returns:** list of str
+
+Names of the selected points.
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.find_points('NORMAL')
+print(te.selected())
+```
+
+#### TrackEditor.move_selected
+
+**Synopsis:** `TrackEditor.move_selected(du, dv)`  
+**Returns:** int
+
+Moves the selected points on the current frame (normalized clip units – a keyframe). Returns how many.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `du, dv` | float | Offset, 1.0 = clip width / height. |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.add_point(200, 200)
+te.move_selected(0.01, 0.0)
+```
+
+#### TrackEditor.set_track
+
+**Synopsis:** `TrackEditor.set_track(track, **props)`  
+**Returns:** str
+
+Changes one point: name, hide, lock, pattern_size, search_size (pixels), motion_model, pattern_match, correlation_min, color=(r, g, b).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `track` | str | Point name. |
+| `props` | keywords | The settings. |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+n = te.add_point(300, 300)
+te.set_track(n, name='Corner', pattern_size=31)
+```
+
+#### TrackEditor.set_selected
+
+**Synopsis:** `TrackEditor.set_selected(**props)`  
+**Returns:** int
+
+Changes every selected point (as set_track; lock=None flips the lock). Returns how many.
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.find_points('NORMAL')
+te.set_selected(search_size=121, motion_model='LocScale')
+```
+
+#### TrackEditor.show_all
+
+**Synopsis:** `TrackEditor.show_all()`  
+**Returns:** int
+
+Shows the hidden points.
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.find_points('NORMAL')
+te.set_selected(hide=True)
+te.show_all()
+```
+
+#### TrackEditor.clear_path
+
+**Synopsis:** `TrackEditor.clear_path(action='REMAINED')`  
+**Returns:** bool
+
+Clears the selected points' path: 'UPTO' (before the frame), 'REMAINED' (after), 'ALL'.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `action` | str | 'UPTO' / 'REMAINED' / 'ALL'. |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.find_points('NORMAL')
+te.track('FORWARD')
+te.set_frame(30)
+te.clear_path('REMAINED')
+```
+
+#### TrackEditor.delete_selected
+
+**Synopsis:** `TrackEditor.delete_selected()`  
+**Returns:** int
+
+Deletes the selected points.
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.add_point(50, 50)
+te.delete_selected()
+```
+
+#### TrackEditor.clean
+
+**Synopsis:** `TrackEditor.clean(frames=10, error=0.0)`  
+**Returns:** int
+
+Removes points tracked on fewer frames / (after solving) with a bigger error. Returns how many.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `frames` | int | Minimum tracked frames. |
+| `error` | float | Maximum error in pixels, 0 = off. |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.find_points('NORMAL')
+te.track_both()
+print(te.clean(frames=10))
+```
+
+#### TrackEditor.coverage
+
+**Synopsis:** `TrackEditor.coverage()`  
+**Returns:** dict
+
+{scene frame: points tracked on it} over the whole clip.
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.find_points('NORMAL')
+te.track_both()
+print(te.coverage())
+```
+
+#### TrackEditor.weak_frames
+
+**Synopsis:** `TrackEditor.weak_frames()`  
+**Returns:** list of int
+
+Scene frames with fewer than 8 tracked points – the camera can't be solved there.
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.find_points('NORMAL')
+te.track_both()
+print(te.weak_frames())
+```
+
+#### TrackEditor.set_camera
+
+**Synopsis:** `TrackEditor.set_camera(focal=None, sensor=None)`  
+**Returns:** (float, float)
+
+Focal length / sensor width (mm) of the camera that shot the clip.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `focal` | float | Focal length in mm. |
+| `sensor` | float | Sensor width in mm. |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.set_camera(focal=35, sensor=36)
+```
+
+#### TrackEditor.solve
+
+**Synopsis:** `TrackEditor.solve(refine_focal=False, tripod=False)`  
+**Returns:** float or None
+
+Solves the camera motion. Returns the average error in pixels (None when it failed).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `refine_focal` | bool | Find the focal length too. |
+| `tripod` | bool | The camera only rotated. |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.find_points('NORMAL')
+te.track_both()
+print(te.solve(refine_focal=True))
+```
+
+#### TrackEditor.apply_to_camera
+
+**Synopsis:** `TrackEditor.apply_to_camera()`  
+**Returns:** str
+
+The scene camera follows the solve (Camera Solver constraint), shows the clip as its background and gets the clip's lens, frame range and resolution. Returns the camera's name.
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.find_points('NORMAL')
+te.track_both()
+te.solve()
+print(te.apply_to_camera())
+```
+
+#### TrackEditor.orient
+
+**Synopsis:** `TrackEditor.orient(what='FLOOR')`  
+**Returns:** bool
+
+Orients the solved scene by the selected points: 'FLOOR' / 'WALL' (3 points), 'ORIGIN' (1), 'X' / 'Y' (1).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `what` | str | 'FLOOR' / 'WALL' / 'ORIGIN' / 'X' / 'Y'. |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.find_points('NORMAL')
+te.track_both()
+te.solve()
+te.apply_to_camera()
+te.select(te.selected()[:1])
+te.orient('ORIGIN')
+```
+
+#### TrackEditor.set_scale
+
+**Synopsis:** `TrackEditor.set_scale(distance=1.0)`  
+**Returns:** bool
+
+The two selected (solved) points are `distance` apart.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `distance` | float | Scene units. |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.find_points('NORMAL')
+te.track_both()
+te.solve()
+te.apply_to_camera()
+te.select(te.selected()[:2])
+te.set_scale(2.0)
+```
+
+#### TrackEditor.to_empties
+
+**Synopsis:** `TrackEditor.to_empties()`  
+**Returns:** int
+
+An empty follows each selected (solved) point. Returns how many.
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.find_points('NORMAL')
+te.track_both()
+te.solve()
+te.apply_to_camera()
+te.select(te.selected()[:2])
+te.to_empties()
+```
+
+#### TrackEditor.play
+
+**Synopsis:** `TrackEditor.play()`  
+**Returns:** bool
+
+Plays the clip in the editor (stop() stops).
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.play()
+te.stop()
+```
+
+#### TrackEditor.stop
+
+**Synopsis:** `TrackEditor.stop()`  
+**Returns:** None
+
+Stops playing.
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.stop()
+```
+
+#### TrackEditor.frame_all
+
+**Synopsis:** `TrackEditor.frame_all()`  
+**Returns:** None
+
+Fits the whole picture into the view.
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.frame_all()
+```
+
+#### TrackEditor.set_docked
+
+**Synopsis:** `TrackEditor.set_docked(on)`  
+**Returns:** None
+
+True: a dock of the Qt Shell window; False: a separate window.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `on` | bool | Dock it. |
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.set_docked(False)
+```
+
+#### TrackEditor.refresh
+
+**Synopsis:** `TrackEditor.refresh(force=False)`  
+**Returns:** None
+
+Reads the clip's points again.
+
+**Example** (✔ tested)
+
+```python
+import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+te.refresh(force=True)
 ```
 
 ### 15 UV editor

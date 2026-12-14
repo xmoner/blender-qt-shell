@@ -1350,6 +1350,12 @@ class MainWindow(QtWidgets.QMainWindow):
         win.addAction("Interface Size…", self._interface_size)
         win.addSeparator()
         sdk_act = win.addAction("Set Driven Key…", lambda: self.show_set_driven_key())
+        trk_act = win.addAction("Track Editor…", lambda: self.show_track_editor())
+        trk_act.setToolTip("Motion tracking of a movie clip (Blender's Movie Clip Editor, simpler): points, "
+                           "tracking, camera solve")
+        from . import keymap as _km
+        _km.bind_action(trk_act, "window.track_editor")
+        pytips.tag(trk_act, "import qt_shell\nte = qt_shell.api.track_editor(show=True)")
         sdk_act.setToolTip("Maya's Set Driven Key: a driver attribute drives other attributes (Blender drivers)")
         help_menu = blender_menu("Help", "TOPBAR_MT_help")
         # Help → Search (like Maya): finds menu items, buttons, tabs and operators – after the menu is filled
@@ -1377,6 +1383,7 @@ class MainWindow(QtWidgets.QMainWindow):
         sc("window.set_driven_key", lambda: self.show_set_driven_key())
         sc("window.drivers", lambda: self.show_drivers())
         sc("window.nla", lambda: self.show_nla())
+        sc("window.track_editor", lambda: self.show_track_editor())
         sc("window.render", lambda: self.render_image(False))
         sc("window.render_anim", lambda: self.render_image(True))
         # Esc cancels a running render; enabled only while rendering, so Esc keeps its other uses
@@ -2305,6 +2312,11 @@ class MainWindow(QtWidgets.QMainWindow):
         self.drivers.refresh(force=True)
         return self.drivers
 
+    def show_track_editor(self):
+        """Window → Track Editor…: motion tracking (Blender's Movie Clip Editor, simpler)."""
+        from . import track_editor
+        return track_editor.show(self)
+
     def show_set_driven_key(self):
         """Key → Set Driven Key… (Maya): the Set Driven Key window on Blender's drivers."""
         from . import setdrivenkey
@@ -2756,7 +2768,8 @@ class MainWindow(QtWidgets.QMainWindow):
         except Exception:
             pass
         # Render View / Animation Player docks are never part of the saved layout (see dockable.py)
-        for w in (self.render_window, getattr(self, "anim_player", None), getattr(self, "set_driven_key_win", None)):
+        for w in (self.render_window, getattr(self, "anim_player", None), getattr(self, "set_driven_key_win", None),
+                  getattr(self, "track_editor_win", None)):
             try:
                 if w is not None:
                     w.release_dock()

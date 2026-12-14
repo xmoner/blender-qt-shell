@@ -36,11 +36,11 @@ __all__ = [
     "view_matrix", "projection_matrix", "project", "viewport_size",
     "viewport_layout", "set_viewport_layout", "viewports", "status_history",
     "add_overlay", "remove_overlay", "on", "off", "EVENTS",
-    "owner", "current_owner", "cleanup", "owned", "outliner", "graph_editor", "dope_sheet", "set_driven_key", "drivers", "nla", "render_view",
+    "owner", "current_owner", "cleanup", "owned", "outliner", "graph_editor", "dope_sheet", "set_driven_key", "drivers", "nla", "track_editor", "render_view",
     "active_tool", "set_tool", "TOOLS", "timeline", "image_editor", "check_for_updates", "latest_release",
 ]
 
-API_VERSION = (1, 14)
+API_VERSION = (1, 15)
 
 # event name → Hub signal (None = emitted by Qt Shell itself)
 EVENTS = {
@@ -264,6 +264,25 @@ def nla(show=False):
     if w is None:
         return None
     return w.show_nla() if show else getattr(w, "nla", None)
+
+
+def track_editor(show=False):
+    """The Track Editor (motion tracking – Blender's Movie Clip Editor made simpler); show=True opens it.
+
+        import qt_shell
+        te = qt_shell.api.track_editor(show=True)
+        te.open_clip(r"C:/footage/shot.mp4")
+        te.find_points("NORMAL")                  # good points on the current frame
+        te.track_both()                           # follow them through the clip
+        print(te.weak_frames())                   # frames with fewer than 8 points
+        print(te.solve())                         # camera solve – average error in pixels
+        te.apply_to_camera()"""
+    w = main_window()
+    if w is None:
+        return None
+    if show:
+        return w.show_track_editor()
+    return getattr(w, "track_editor_win", None)
 
 
 def drivers(show=False):

@@ -29,6 +29,7 @@ GROUPS = [
     ("sdk", "Set Driven Key"),
     ("drivers", "Drivers"),
     ("nla", "Nonlinear Animation"),
+    ("track", "Track Editor (motion tracking)"),
     ("uv", "UV editor"),
     ("render", "Render View"),
     ("player", "Animation Player"),
@@ -1439,6 +1440,172 @@ C("drivers_editor.DriversEditor.edit_in_set_driven_key", "drivers", "edit_in_set
   example=DRV + "sdk = drv.edit_in_set_driven_key()\nsdk.close()")
 
 C("drivers_editor.DriversEditor.frame", "drivers", "frame()", "None", "Frames the curve.", example=DRV + "drv.frame()")
+
+# =========================================================================================== Track Editor
+TRK = """import os, tempfile, qt_shell
+te = qt_shell.api.track_editor(show=True)
+te.open_clip(os.path.join(tempfile.gettempdir(), "qtshell_track_test.mp4"))   # any movie / image sequence
+"""
+TRK_PTS = TRK + "te.find_points('NORMAL')\n"
+
+C("api.track_editor", "track", "track_editor(show=False)", "TrackEditor or None",
+  "The Track Editor – motion tracking like Blender's Movie Clip Editor, made simpler: a guided workflow "
+  "(clip → points → track → clean → solve → scene), a frame bar that shows where fewer than 8 points are tracked, "
+  "double click adds a point (Window → Track Editor…). show=True opens it.",
+  [("show", "bool", "Open (raise) the window / dock.")],
+  example="import qt_shell\n\nte = qt_shell.api.track_editor(show=True)\nprint(te.clips())")
+
+C("track_editor.TrackEditor.open_clip", "track", "open_clip(filepath)", "str",
+  "Opens a movie or an image sequence (its first file) as a Movie Clip and shows it. Returns the clip's name.",
+  [("filepath", "str", "Movie (mp4, mov …) or the first file of an image sequence.")], example=TRK)
+
+C("track_editor.TrackEditor.open_dialog", "track", "open_dialog()", "None",
+  "A file dialog – opens the chosen movie / image sequence (as open_clip).",
+  example="import qt_shell\n\nqt_shell.api.track_editor(show=True).open_dialog()", run=False, skip="opens a file dialog")
+
+C("track_editor.TrackEditor.clips", "track", "clips()", "list of str", "Names of the Movie Clips of the file.",
+  example=TRK + "print(te.clips())")
+
+C("track_editor.TrackEditor.set_clip", "track", "set_clip(name)", "str",
+  "Shows the Movie Clip `name` (LookupError lists the clips when there is none of that name).",
+  [("name", "str", "Name of a Movie Clip.")], example=TRK + "te.set_clip(te.clips()[0])")
+
+C("track_editor.TrackEditor.clip_info", "track", "clip_info()", "dict",
+  "name, filepath, size, frames, frame_start, fps, solved, error of the shown clip.",
+  example=TRK + "print(te.clip_info())")
+
+C("track_editor.TrackEditor.use_clip_frames", "track", "use_clip_frames()", "(int, int)",
+  "The scene's frame range and fps follow the clip. Returns (start, end).", example=TRK + "te.use_clip_frames()")
+
+C("track_editor.TrackEditor.set_frame", "track", "set_frame(frame)", "int",
+  "Goes to a scene frame (kept inside the clip). Returns the frame.", [("frame", "int", "Scene frame.")],
+  example=TRK + "te.set_frame(10)")
+
+C("track_editor.TrackEditor.step_frame", "track", "step_frame(d)", "int", "Moves d frames forwards / backwards.",
+  [("d", "int", "Frames, negative = back.")], example=TRK + "te.step_frame(1)")
+
+C("track_editor.TrackEditor.add_point", "track", "add_point(x, y, name='')", "str",
+  "A new point at pixel (x, y) of the clip (from the bottom left) on the current frame – selected. Returns its name.",
+  [("x, y", "float", "Pixels from the bottom left."), ("name", "str", "Name (empty = Blender's Track, Track.001 …).")],
+  example=TRK + "name = te.add_point(480, 270)\nprint(te.track_info(name))")
+
+C("track_editor.TrackEditor.find_points", "track", "find_points(amount='NORMAL')", "int",
+  "Finds good points on the current frame (Blender's Detect Features); they are selected. Returns how many.",
+  [("amount", "str", "'FEW' / 'NORMAL' / 'MANY'.")], example=TRK + "print(te.find_points('NORMAL'))")
+
+C("track_editor.TrackEditor.set_quality", "track", "set_quality(preset='BALANCED')", "str",
+  "Pattern / search size, motion model and match of new points and the selected ones.",
+  [("preset", "str", "'FAST' / 'BALANCED' / 'PRECISE'.")], example=TRK + "te.set_quality('PRECISE')")
+
+C("track_editor.TrackEditor.track", "track", "track(direction='FORWARD', whole=True)", "int",
+  "Tracks the selected points from the current frame. Returns how many are still tracked where it stopped.",
+  [("direction", "str", "'FORWARD' / 'BACKWARD'."), ("whole", "bool", "False = one frame only.")],
+  example=TRK_PTS + "te.track('FORWARD')")
+
+C("track_editor.TrackEditor.track_both", "track", "track_both()", "(int, int)",
+  "Tracks the selected points forwards and backwards from the current frame and comes back to it.",
+  example=TRK_PTS + "te.set_frame(40)\nte.track_both()")
+
+C("track_editor.TrackEditor.auto_track", "track", "auto_track(amount=None)", "int",
+  "Find Points + track them both ways. Returns the number of points.", [("amount", "str", "As find_points.")],
+  example=TRK + "print(te.auto_track('NORMAL'))")
+
+C("track_editor.TrackEditor.tracks_info", "track", "tracks_info()", "list of dict",
+  "name, frames, first, last, error, select, hide, lock, position (pixels on the current frame) of every point.",
+  example=TRK_PTS + "for t in te.tracks_info():\n    print(t['name'], t['frames'], t['position'])")
+
+C("track_editor.TrackEditor.track_info", "track", "track_info(name)", "dict", "The info of one point.",
+  [("name", "str", "Point name.")], example=TRK + "print(te.track_info(te.add_point(100, 100)))")
+
+C("track_editor.TrackEditor.select", "track", "select(names, add=False, toggle=False)", "list of str",
+  "Selects points by name. Returns the selected names.", [("names", "list of str", "Point names."),
+  ("add", "bool", "Keep the others."), ("toggle", "bool", "Flip them.")],
+  example=TRK_PTS + "te.select([t['name'] for t in te.tracks_info()][:3])")
+
+C("track_editor.TrackEditor.select_all", "track", "select_all(on=True)", "list of str", "Selects / deselects every visible point.",
+  [("on", "bool", "Select or deselect.")], example=TRK_PTS + "te.select_all(False)")
+
+C("track_editor.TrackEditor.selected", "track", "selected()", "list of str", "Names of the selected points.",
+  example=TRK_PTS + "print(te.selected())")
+
+C("track_editor.TrackEditor.move_selected", "track", "move_selected(du, dv)", "int",
+  "Moves the selected points on the current frame (normalized clip units – a keyframe). Returns how many.",
+  [("du, dv", "float", "Offset, 1.0 = clip width / height.")],
+  example=TRK + "te.add_point(200, 200)\nte.move_selected(0.01, 0.0)")
+
+C("track_editor.TrackEditor.set_track", "track", "set_track(track, **props)", "str",
+  "Changes one point: name, hide, lock, pattern_size, search_size (pixels), motion_model, pattern_match, "
+  "correlation_min, color=(r, g, b).", [("track", "str", "Point name."), ("props", "keywords", "The settings.")],
+  example=TRK + "n = te.add_point(300, 300)\nte.set_track(n, name='Corner', pattern_size=31)")
+
+C("track_editor.TrackEditor.set_selected", "track", "set_selected(**props)", "int",
+  "Changes every selected point (as set_track; lock=None flips the lock). Returns how many.",
+  example=TRK_PTS + "te.set_selected(search_size=121, motion_model='LocScale')")
+
+C("track_editor.TrackEditor.show_all", "track", "show_all()", "int", "Shows the hidden points.",
+  example=TRK_PTS + "te.set_selected(hide=True)\nte.show_all()")
+
+C("track_editor.TrackEditor.clear_path", "track", "clear_path(action='REMAINED')", "bool",
+  "Clears the selected points' path: 'UPTO' (before the frame), 'REMAINED' (after), 'ALL'.",
+  [("action", "str", "'UPTO' / 'REMAINED' / 'ALL'.")], example=TRK_PTS + "te.track('FORWARD')\nte.set_frame(30)\nte.clear_path('REMAINED')")
+
+C("track_editor.TrackEditor.delete_selected", "track", "delete_selected()", "int", "Deletes the selected points.",
+  example=TRK + "te.add_point(50, 50)\nte.delete_selected()")
+
+C("track_editor.TrackEditor.clean", "track", "clean(frames=10, error=0.0)", "int",
+  "Removes points tracked on fewer frames / (after solving) with a bigger error. Returns how many.",
+  [("frames", "int", "Minimum tracked frames."), ("error", "float", "Maximum error in pixels, 0 = off.")],
+  example=TRK_PTS + "te.track_both()\nprint(te.clean(frames=10))")
+
+C("track_editor.TrackEditor.coverage", "track", "coverage()", "dict",
+  "{scene frame: points tracked on it} over the whole clip.", example=TRK_PTS + "te.track_both()\nprint(te.coverage())")
+
+C("track_editor.TrackEditor.weak_frames", "track", "weak_frames()", "list of int",
+  "Scene frames with fewer than 8 tracked points – the camera can't be solved there.",
+  example=TRK_PTS + "te.track_both()\nprint(te.weak_frames())")
+
+C("track_editor.TrackEditor.set_camera", "track", "set_camera(focal=None, sensor=None)", "(float, float)",
+  "Focal length / sensor width (mm) of the camera that shot the clip.",
+  [("focal", "float", "Focal length in mm."), ("sensor", "float", "Sensor width in mm.")],
+  example=TRK + "te.set_camera(focal=35, sensor=36)")
+
+C("track_editor.TrackEditor.solve", "track", "solve(refine_focal=False, tripod=False)", "float or None",
+  "Solves the camera motion. Returns the average error in pixels (None when it failed).",
+  [("refine_focal", "bool", "Find the focal length too."), ("tripod", "bool", "The camera only rotated.")],
+  example=TRK_PTS + "te.track_both()\nprint(te.solve(refine_focal=True))")
+
+C("track_editor.TrackEditor.apply_to_camera", "track", "apply_to_camera()", "str",
+  "The scene camera follows the solve (Camera Solver constraint), shows the clip as its background and gets the "
+  "clip's lens, frame range and resolution. Returns the camera's name.",
+  example=TRK_PTS + "te.track_both()\nte.solve()\nprint(te.apply_to_camera())")
+
+C("track_editor.TrackEditor.orient", "track", "orient(what='FLOOR')", "bool",
+  "Orients the solved scene by the selected points: 'FLOOR' / 'WALL' (3 points), 'ORIGIN' (1), 'X' / 'Y' (1).",
+  [("what", "str", "'FLOOR' / 'WALL' / 'ORIGIN' / 'X' / 'Y'.")],
+  example=TRK_PTS + "te.track_both()\nte.solve()\nte.apply_to_camera()\nte.select(te.selected()[:1])\nte.orient('ORIGIN')")
+
+C("track_editor.TrackEditor.set_scale", "track", "set_scale(distance=1.0)", "bool",
+  "The two selected (solved) points are `distance` apart.", [("distance", "float", "Scene units.")],
+  example=TRK_PTS + "te.track_both()\nte.solve()\nte.apply_to_camera()\nte.select(te.selected()[:2])\nte.set_scale(2.0)")
+
+C("track_editor.TrackEditor.to_empties", "track", "to_empties()", "int",
+  "An empty follows each selected (solved) point. Returns how many.",
+  example=TRK_PTS + "te.track_both()\nte.solve()\nte.apply_to_camera()\nte.select(te.selected()[:2])\nte.to_empties()")
+
+C("track_editor.TrackEditor.play", "track", "play()", "bool", "Plays the clip in the editor (stop() stops).",
+  example=TRK + "te.play()\nte.stop()")
+
+C("track_editor.TrackEditor.stop", "track", "stop()", "None", "Stops playing.", example=TRK + "te.stop()")
+
+C("track_editor.TrackEditor.frame_all", "track", "frame_all()", "None", "Fits the whole picture into the view.",
+  example=TRK + "te.frame_all()")
+
+C("track_editor.TrackEditor.set_docked", "track", "set_docked(on)", "None",
+  "True: a dock of the Qt Shell window; False: a separate window.", [("on", "bool", "Dock it.")],
+  example=TRK + "te.set_docked(False)")
+
+C("track_editor.TrackEditor.refresh", "track", "refresh(force=False)", "None", "Reads the clip's points again.",
+  example=TRK + "te.refresh(force=True)")
 
 # =========================================================================================== UV editor
 UV = '''import bpy, qt_shell
