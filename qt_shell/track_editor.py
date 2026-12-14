@@ -15,9 +15,11 @@ The frame bar under the picture shows how many points are tracked on every frame
 fewer than 8 (the camera can't be solved there), so it is clear where more points are needed. A hint line
 says what to do next.
 
-The picture: Blender decodes the frame (`Image.gl_load(frame=…)`, then `Image.pixels` holds that frame –
-an image datablock ".QtShell Track <clip>" with no users, not saved) – image sequences are read by Qt
-directly when it can. Frames are cached (LRU, about 600 MB) and the next ones are read while idle.
+The picture: a separate Blender in the background (`blender -b --factory-startup`, no window, no GPU) renders
+the clip once through a sequencer scene into JPEG files in %TEMP%/qtshell_track_frames (`FrameDecoder`) –
+the editor shows the frames as they appear; image sequences Qt can read are read directly. Decoded frames are
+cached in memory (LRU, about 600 MB). (0.140.0 decoded with Image.gl_load(frame) – GPU uploads that hung and
+crashed Blender with the Vulkan backend.)
 
 Tracks are copied on refresh (`STrack`, by name – painting never reads Blender's data), every edit reads
 them again. Blender's clip.* operators run in a borrowed Clip Editor area (`clip_context`).
@@ -26,6 +28,7 @@ Python: qt_shell.api.track_editor().
 import math
 import os
 import re
+import tempfile
 import time
 import traceback
 from collections import OrderedDict
@@ -41,7 +44,6 @@ PY = "import qt_shell\nte = qt_shell.api.track_editor()\n"
 SETTINGS = "QtShell"
 MIN_TRACKS = 8                               # the solver needs at least 8 common tracks
 CACHE_BYTES = 600 * 1024 * 1024
-IMG_PREFIX = ".QtShell Track "
 PATH_FRAMES = 20                              # path drawn before / after the current frame
 
 SEL_COLOR = QtGui.QColor("#ffb43a")
@@ -139,53 +141,165 @@ def _sequence_file(clip, cframe):
     return os.path.join(os.path.dirname(path), name)
 
 
-def _clip_image(clip):
-    """An Image datablock of the clip's file (no users – not saved) used to decode frames."""
-    path = bpy.path.abspath(clip.filepath)
-    name = IMG_PREFIX + clip.name
-    img = bpy.data.images.get(name)
-    if img is not None and bpy.path.abspath(img.filepath) != path:
-        bpy.data.images.remove(img)
-        img = None
-    if img is None:
-        img = bpy.data.images.load(path, check_existing=False)
-        img.name = name
+# Movie frames are decoded by a separate Blender in the background (no window, no GPU): it renders the clip
+# through a sequencer scene into JPEG files once, the editor shows them as they appear. Decoding in this Blender
+# (Image.gl_load(frame) + pixels) went through the GPU – with the Vulkan backend repeated texture uploads hung
+# for 30 s and crashed Blender (owner's report on 0.140.0).
+CACHE_ROOT = os.path.join(tempfile.gettempdir(), "qtshell_track_frames")
+KEEP_CACHES = 6                                    # newest clip caches kept in %TEMP%
+MAX_WIDTH = 1920                                   # bigger clips are decoded smaller (the view only shows them)
+
+_DECODE_SCRIPT = r"""
+import bpy, json, os, sys
+args = json.load(open(sys.argv[sys.argv.index("--") + 1], encoding="utf-8"))
+sc = bpy.data.scenes.new("qtshell_track_frames")
+r = sc.render
+r.resolution_x, r.resolution_y = args["size"]
+r.resolution_percentage = args["percent"]
+r.pixel_aspect_x = r.pixel_aspect_y = 1.0
+r.use_sequencer = True
+r.image_settings.file_format = "JPEG"
+r.image_settings.quality = 90
+r.filepath = os.path.join(args["folder"], "f_#####")
+try:
+    sc.view_settings.view_transform = "Standard"
+    sc.view_settings.look = "None"
+except Exception:
+    pass
+se = sc.sequence_editor_create()
+coll = se.strips if hasattr(se, "strips") else se.sequences
+if args["source"] == "MOVIE":
+    st = coll.new_movie("clip", args["path"], 1, 1 - args["offset"])
+else:
+    files = args["files"]
+    st = coll.new_image("clip", files[0], 1, 1)
+    for f in files[1:]:
+        st.elements.append(os.path.basename(f))
+try:
+    st.colorspace_settings.name = args["colorspace"]
+except Exception:
+    pass
+sc.frame_start = 1
+sc.frame_end = args["frames"]
+bpy.ops.render.render(animation=True, scene=sc.name)
+json.dump({"frames": args["frames"]}, open(os.path.join(args["folder"], "done.json"), "w"))
+"""
+
+
+class FrameDecoder:
+    """Background decoding of a clip into JPEG frames (one folder per clip file / size / length)."""
+
+    def __init__(self):
+        self.procs = {}                              # folder → Popen
+
+    def folder(self, clip):
+        import hashlib
+        path = bpy.path.abspath(clip.filepath)
+        try:
+            st = os.stat(path)
+            stamp = f"{st.st_size}:{int(st.st_mtime)}"
+        except OSError:
+            stamp = "?"
+        key = f"{path}|{stamp}|{clip.frame_duration}|{getattr(clip, 'frame_offset', 0)}|{clip.source}"
+        h = hashlib.sha1(key.encode("utf-8", "replace")).hexdigest()[:12]
+        safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", os.path.splitext(os.path.basename(path))[0])[:40]
+        return os.path.join(CACHE_ROOT, f"{safe}_{h}")
+
+    def frame_path(self, clip, cframe):
+        return os.path.join(self.folder(clip), f"f_{int(cframe):05d}.jpg")
+
+    def done(self, clip):
+        return os.path.exists(os.path.join(self.folder(clip), "done.json"))
+
+    def running(self, clip):
+        p = self.procs.get(self.folder(clip))
+        return p is not None and p.poll() is None
+
+    def failed(self, clip):
+        p = self.procs.get(self.folder(clip))
+        return p is not None and p.poll() not in (None, 0) and not self.done(clip)
+
+    def count(self, clip):
+        try:
+            return sum(1 for n in os.listdir(self.folder(clip)) if n.startswith("f_") and n.endswith(".jpg"))
+        except OSError:
+            return 0
+
+    def ensure(self, clip):
+        """Starts the background decoding of the clip unless its frames are ready / being made."""
+        folder = self.folder(clip)
+        if self.done(clip) or self.running(clip) or folder in self.procs:
+            return
+        import json
+        import subprocess
+        os.makedirs(folder, exist_ok=True)
+        self._prune(folder)
+        w, h = (int(v) for v in clip.size)
+        percent = 100 if w <= MAX_WIDTH else max(10, int(100 * MAX_WIDTH / max(1, w)))
+        args = {"folder": folder, "path": bpy.path.abspath(clip.filepath), "size": [max(1, w), max(1, h)],
+                "percent": percent, "frames": max(1, int(clip.frame_duration)),
+                "offset": int(getattr(clip, "frame_offset", 0)), "source": clip.source,
+                "colorspace": clip.colorspace_settings.name, "files": []}
         if clip.source == "SEQUENCE":
-            img.source = "SEQUENCE"
-    return img
+            args["files"] = [_sequence_file(clip, k) for k in range(1, args["frames"] + 1)]
+        with open(os.path.join(folder, "args.json"), "w", encoding="utf-8") as f:
+            json.dump(args, f)
+        with open(os.path.join(folder, "decode.py"), "w", encoding="utf-8") as f:
+            f.write(_DECODE_SCRIPT)
+        cmd = [bpy.app.binary_path, "-b", "--factory-startup", "--python-exit-code", "1",
+               "--python", os.path.join(folder, "decode.py"), "--", os.path.join(folder, "args.json")]
+        flags = 0x08000000 if os.name == "nt" else 0         # CREATE_NO_WINDOW
+        try:
+            log = open(os.path.join(folder, "decode.log"), "w", encoding="utf-8")
+            self.procs[folder] = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT,
+                                                  stdin=subprocess.DEVNULL, creationflags=flags)
+            bridge.log(f"Track Editor: decoding {clip.name} in the background ({args['frames']} frames)", "INFO")
+        except Exception as ex:
+            bridge.log(f"Track Editor: can't start the frame decoder: {ex}", "WARNING")
+
+    def _prune(self, keep):
+        """Only the newest few clip caches stay in %TEMP%."""
+        import shutil
+        try:
+            dirs = [os.path.join(CACHE_ROOT, d) for d in os.listdir(CACHE_ROOT)]
+        except OSError:
+            return
+        dirs = sorted((d for d in dirs if os.path.isdir(d) and d != keep), key=os.path.getmtime, reverse=True)
+        for d in dirs[KEEP_CACHES - 1:]:
+            if d in self.procs and self.procs[d].poll() is None:
+                continue
+            shutil.rmtree(d, ignore_errors=True)
+
+    def stop_all(self):
+        for p in self.procs.values():
+            try:
+                if p.poll() is None:
+                    p.terminate()
+            except Exception:
+                pass
+
+
+DECODER = FrameDecoder()
 
 
 def read_frame(clip, cframe):
-    """QImage of the clip frame `cframe` (None when it can't be read)."""
+    """QImage of the clip frame `cframe` – None while it isn't decoded yet (the background decoder makes it)."""
     if clip.source == "SEQUENCE":
         f = _sequence_file(clip, cframe)
         if f and os.path.exists(f):
             q = QtGui.QImage(f)
             if not q.isNull():
                 return q.convertToFormat(QtGui.QImage.Format_RGB32)
-    try:
-        import numpy as np
-        img = _clip_image(clip)
-        img.gl_free()
-        img.gl_load(frame=int(cframe) + int(getattr(clip, "frame_offset", 0)))
-        w, h = img.size
-        ch = img.channels
-        if w <= 0 or h <= 0:
-            return None
-        a = np.empty(w * h * ch, np.float32)
-        img.pixels.foreach_get(a)
-        a = a.reshape(h, w, ch)[::-1]
-        if img.is_float:                                # linear → display (approximate sRGB)
-            a = np.clip(a, 0.0, 1.0) ** (1 / 2.2)
-        rgb = (np.clip(a[..., :3], 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)
-        out = np.empty((h, w, 4), np.uint8)
-        out[..., :3] = rgb
-        out[..., 3] = 255
-        q = QtGui.QImage(out.tobytes(), w, h, w * 4, QtGui.QImage.Format_RGBA8888)
-        return q.copy()
-    except Exception:
-        bridge.log(f"Track Editor: frame {cframe} of {clip.name}: {traceback.format_exc()}", "WARNING")
-        return None
+    f = DECODER.frame_path(clip, cframe)
+    nxt = DECODER.frame_path(clip, int(cframe) + 1)
+    # a file is complete once the next one exists or the decoder finished
+    if os.path.exists(f) and (DECODER.done(clip) or os.path.exists(nxt) or int(cframe) >= int(clip.frame_duration)
+                              and not DECODER.running(clip)):
+        q = QtGui.QImage(f)
+        if not q.isNull():
+            return q
+    DECODER.ensure(clip)
+    return None
 
 
 class FrameCache:
@@ -400,8 +514,8 @@ class ClipView(QtWidgets.QWidget):
             p.drawImage(target, self.image)
         else:
             p.fillRect(target, QtGui.QColor("#2b2b2b"))
-            p.setPen(QtGui.QColor("#8a8a8a"))
-            p.drawText(target, QtCore.Qt.AlignCenter, "reading the frame…")
+            p.setPen(QtGui.QColor("#b8b8b8"))
+            p.drawText(target, QtCore.Qt.AlignCenter, self.ed.decode_text() or "reading the frame…")
         p.setPen(QtGui.QPen(QtGui.QColor("#555555"), 1))
         p.setBrush(QtCore.Qt.NoBrush)
         p.drawRect(target)
@@ -1218,7 +1332,23 @@ class TrackEditor(QtWidgets.QWidget, Dockable):
                 tuple(t.name for t in tr if t.select), c.tracking.reconstruction.is_valid,
                 bridge.Flags.reload_count)
 
+    def decode_text(self):
+        """'Preparing the clip's frames … n / N' while the background decoder works."""
+        clip = get_clip(self.clip_name)
+        if clip is None:
+            return ""
+        if DECODER.failed(clip):
+            return ("The clip's frames could not be decoded – see decode.log in\n"
+                    + DECODER.folder(clip))
+        if DECODER.done(clip):
+            return ""
+        return (f"Preparing the clip's frames in the background … {DECODER.count(clip)} / {clip.frame_duration}\n"
+                "(once per clip – you can already find and track points)")
+
     def _poll(self):
+        if self.view.image is None and get_clip(self.clip_name) is not None and not self._playing:
+            self._update_image()
+            self.view.update()
         if self._playing or self.view._drag:
             return
         try:
