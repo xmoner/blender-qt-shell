@@ -983,6 +983,12 @@ class Builder:
             return w
         if isinstance(b, rw.EnumBinding) and b.expand and not split:
             return b.widget
+        if pid == "rotation_mode" and isinstance(b, rw.EnumBinding) and hasattr(data, "rotation_euler"):
+            # Object / Bone ▸ Transform: Degrees / Radians beside the rotation Mode (Scene ▸ Units ▸ Rotation)
+            row, ub = rw.with_angle_unit(b.widget, self.on_change)
+            if ub is not None:
+                self.bindings.append(ub)
+                return self._wrap_label(row, label, f, parent_kind)
         return self._wrap_label(b.widget, label, f, parent_kind)
 
     def _icon_toggle(self, b, rp, icon):

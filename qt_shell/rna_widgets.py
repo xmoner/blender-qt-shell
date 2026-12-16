@@ -14,6 +14,28 @@ from .bridge import log, tr
 
 AXES = "XYZW"
 RGBA = "RGBA"
+QUAT_AXES = "WXYZ"          # rotation_quaternion / rotation_axis_angle: index 0 = W (the angle for axis angle)
+
+# X / Y / Z labels inside number fields in the 3D view's axis colours (like the Spreadsheet's headers)
+AXIS_LABEL_COLORS = {"X": "#ff6b7d", "Y": "#8fdc4a", "Z": "#5aaaff"}
+
+
+def angle_unit():
+    """'DEGREES' or 'RADIANS' – Blender's Scene ▸ Units ▸ Rotation (default Degrees); every angle field
+    shows and takes values in this unit, like in Blender."""
+    try:
+        u = bpy.context.scene.unit_settings.system_rotation
+        return "RADIANS" if u == "RADIANS" else "DEGREES"
+    except Exception:
+        return "DEGREES"
+
+
+def set_angle_unit(unit):
+    """Sets Scene ▸ Units ▸ Rotation ('DEGREES' / 'RADIANS') of the current scene."""
+    unit = str(unit).upper()
+    if unit not in ("DEGREES", "RADIANS"):
+        raise ValueError("unit must be 'DEGREES' or 'RADIANS'")
+    bpy.context.scene.unit_settings.system_rotation = unit
 
 
 # ---------------------------------------------------------------- helpers
@@ -251,12 +273,23 @@ class DragSpin(QtWidgets.QDoubleSpinBox):
                 lab = QtWidgets.QLabel(self.lineEdit())
                 lab.setObjectName("qtshell_spin_label")
                 lab.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
-                lab.setStyleSheet("background: transparent; color: palette(text);")
                 self._label = lab
+            col = getattr(self, "_label_color", None) or "palette(text)"
+            lab.setStyleSheet(f"background: transparent; color: {col};")
             lab.setText(label)
         elif lab is not None:
             lab.hide()
         self._place_label()
+
+    def setLabelColor(self, color):
+        """Colour of the label at the left (None = the normal text colour) – X / Y / Z in the axis colours."""
+        self._label_color = color
+        lab = getattr(self, "_label", None)
+        if lab is not None:
+            lab.setStyleSheet(f"background: transparent; color: {color or 'palette(text)'};")
+
+    def label_color(self):
+        return getattr(self, "_label_color", None)
 
     # --- typing: "." and "," both work as the decimal point (Czech locale used to turn 4.5 into 45)
     def _norm_text(self, text):
@@ -549,14 +582,17 @@ class NumberBinding(Binding):
         super().__init__(data, prop_id, on_change)
         self.index = index
         self.is_int = rp.type == "INT"
-        self.angle = rp.subtype == "ANGLE"
+        # rotation_axis_angle: W (index 0) is the angle, X / Y / Z the axis
+        # rotation_euler & co. are subtype EULER with unit ROTATION (not ANGLE) – they showed raw radians
+        self.angle = (rp.subtype == "ANGLE" or getattr(rp, "unit", "NONE") == "ROTATION"
+                      or (rp.subtype == "AXISANGLE" and index == 0))
+        self._rp = rp
+        self._unit = None
         w = DragSpin(self.is_int)
+        self.widget = w
         lo = max(rp.hard_min, -1e12)
         hi = min(rp.hard_max, 1e12)
-        if self.angle:
-            lo, hi = math.degrees(lo), math.degrees(hi)
-            w.setSuffix("°")
-        elif rp.subtype in ("DISTANCE", "DISTANCE_CAMERA"):
+        if rp.subtype in ("DISTANCE", "DISTANCE_CAMERA"):
             w.setSuffix(" m")
         elif rp.subtype == "PERCENTAGE":
             w.setSuffix(" %")
@@ -564,13 +600,12 @@ class NumberBinding(Binding):
             w.setSuffix(" px")
         elif rp.subtype == "TIME" and not self.is_int:
             w.setSuffix(" s")
-        w.setRange(lo, hi)
+        if not self.angle:
+            w.setRange(lo, hi)
         if not self.is_int:
             prec = getattr(rp, "precision", 3) or 3
             w.setDecimals(max(2, min(prec, 6)))
             step = (getattr(rp, "step", 3) or 3) / 100.0
-            if self.angle:
-                step = 1.0
             soft = rp.soft_max - rp.soft_min
             if 0 < soft <= 2:
                 step = soft / 200.0
@@ -579,21 +614,48 @@ class NumberBinding(Binding):
         else:
             soft = rp.soft_max - rp.soft_min
             w.drag_step = 0.2 if soft < 1e6 else 0.5
+        if self.angle:
+            self._apply_unit()
         if prefix:
             w.setPrefix(prefix + ": ")
+            if prefix in AXIS_LABEL_COLORS and rp.subtype not in ("COLOR", "COLOR_GAMMA"):
+                w.setLabelColor(AXIS_LABEL_COLORS[prefix])
         w.valueChanged.connect(self._set)
         w.setMinimumWidth(theme.px(60))
-        self.widget = w
         self.refresh()
+
+    def _apply_unit(self):
+        """Angle fields: degrees (°) or radians (rad) by Scene ▸ Units ▸ Rotation."""
+        unit = angle_unit()
+        if unit == self._unit:
+            return
+        self._unit = unit
+        w, rp = self.widget, self._rp
+        lo = max(rp.hard_min, -1e12)
+        hi = min(rp.hard_max, 1e12)
+        w.blockSignals(True)
+        if unit == "DEGREES":
+            w.setSuffix("°")
+            w.setDecimals(max(2, min(getattr(rp, "precision", 3) or 3, 6)))
+            w.setRange(math.degrees(lo) if abs(lo) < 1e11 else lo, math.degrees(hi) if abs(hi) < 1e11 else hi)
+            w.drag_step = 1.0
+            w.setSingleStep(10.0)
+        else:
+            w.setSuffix(" rad")
+            w.setDecimals(4)
+            w.setRange(lo, hi)
+            w.drag_step = math.radians(1.0)
+            w.setSingleStep(math.radians(10.0))
+        w.blockSignals(False)
 
     def _get(self):
         v = getattr(self.data, self.prop_id)
         if self.index >= 0:
             v = v[self.index]
-        return math.degrees(v) if self.angle else v
+        return math.degrees(v) if self.angle and self._unit == "DEGREES" else v
 
     def _set(self, v):
-        if self.angle:
+        if self.angle and self._unit == "DEGREES":
             v = math.radians(v)
         if self.is_int:
             v = int(round(v))
@@ -604,6 +666,8 @@ class NumberBinding(Binding):
         w = self.widget
         if w._editing or w._dragging:
             return
+        if self.angle:
+            self._apply_unit()
         self.widget.blockSignals(True)
         self.widget.setValue(self._get())
         self.widget.blockSignals(False)
@@ -679,7 +743,8 @@ class VectorBinding(Binding):
         lay = QtWidgets.QHBoxLayout(w) if align_row else QtWidgets.QVBoxLayout(w)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(1)
-        labels = RGBA if rp.subtype in ("COLOR", "COLOR_GAMMA") else AXES
+        labels = (RGBA if rp.subtype in ("COLOR", "COLOR_GAMMA")
+                  else QUAT_AXES if rp.subtype in ("QUATERNION", "AXISANGLE") else AXES)
         # dynamic arrays (a node's vector of 2 / 3 / 4 by its Data Type …) can be shorter than array_length
         try:
             count = min(rp.array_length, len(getattr(data, prop_id)))
@@ -689,6 +754,10 @@ class VectorBinding(Binding):
             if rp.type == "BOOLEAN":
                 b = BoolBinding(data, prop_id, labels[i] if i < 4 else str(i), 1, False, on_change, index=i)
                 b.widget.setMaximumWidth(theme.px(28))
+                col = AXIS_LABEL_COLORS.get(labels[i] if i < 4 else "")
+                if col:
+                    # lock X / Y / Z toggles in the axis colours (selector named – "*" would style the tooltip)
+                    b.widget.setStyleSheet(f"QAbstractButton{{color:{col}; font-weight:bold;}}")
             else:
                 b = NumberBinding(data, prop_id, rp, labels[i] if i < 4 else str(i), on_change, index=i)
             # the parts read the data through this binding – so a `resolve` given to it later (Geometry Nodes
@@ -1068,6 +1137,47 @@ def _make_binding(data, prop_id, text=None, expand=False, toggle=-1, index=-1, i
             return IDBinding(data, prop_id, rp, on_change), name
         return ReadOnlyBinding(data, prop_id), name
     return ReadOnlyBinding(data, prop_id), name
+
+
+def _scene_units():
+    try:
+        return bpy.context.scene.unit_settings
+    except Exception:
+        return None
+
+
+def angle_unit_binding(on_change=None):
+    """Degrees / Radians combo for Scene ▸ Units ▸ Rotation – shown next to a rotation Mode (Properties ▸
+    Object / Bone ▸ Transform, sidebar Item). Always reads the current scene's settings."""
+    units = _scene_units()
+    if units is None:
+        return None
+    b, _name = make_binding(units, "system_rotation", on_change=on_change)
+    if b is None:
+        return None
+    b.resolve = _scene_units
+    try:
+        from . import pytips
+        pytips.tag(b.widget, "import bpy\nbpy.context.scene.unit_settings.system_rotation = "
+                             f"'{angle_unit()}'   # 'DEGREES' or 'RADIANS'")
+    except Exception:
+        pass
+    b.widget.setToolTip(tr("Rotation values in degrees or radians (Scene ▸ Units ▸ Rotation)"))
+    return b
+
+
+def with_angle_unit(mode_widget, on_change=None):
+    """(row widget, unit binding): the rotation Mode combo with the Degrees / Radians combo beside it."""
+    b = angle_unit_binding(on_change)
+    if b is None:
+        return mode_widget, None
+    w = QtWidgets.QWidget()
+    lay = QtWidgets.QHBoxLayout(w)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(2)
+    lay.addWidget(mode_widget, 3)
+    lay.addWidget(b.widget, 2)
+    return w, b
 
 
 def labeled_row(label, widget, split=True):

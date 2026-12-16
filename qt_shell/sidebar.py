@@ -58,7 +58,12 @@ class SidebarPage(PanelPage):
                 if b is None:
                     continue
                 builder.bindings.append(b)
-                panel.body_lay.addWidget(rw.labeled_row(tr(label), b.widget, True))
+                w = b.widget
+                if prop == "rotation_mode":
+                    w, ub = rw.with_angle_unit(w, self.on_change)
+                    if ub is not None:
+                        builder.bindings.append(ub)
+                panel.body_lay.addWidget(rw.labeled_row(tr(label), w, True))
             self.builders.insert(0, builder)
             self.widget().layout().insertWidget(0, panel)
         except Exception as ex:
