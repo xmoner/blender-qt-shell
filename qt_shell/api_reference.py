@@ -2614,6 +2614,27 @@ C("awesome.AwesomeWindow.reset_column_order", "awesome", "reset_column_order()",
   "Name, Category, ★, Licence again (also the header's right-click menu → Reset Column Order).",
   example=AW + "old = aw.column_order()\nprint(aw.reset_column_order())\naw.set_column_order(old)")
 
+C("awesome.AwesomeWindow.column_widths", "awesome", "column_widths()", "dict",
+  "Widths of the result columns in screen pixels: {'name', 'category', 'stars', 'licence'} – drag the divider "
+  "between two titles to change one; the right-most column fills the rest.", example=AW + "print(aw.column_widths())")
+
+C("awesome.AwesomeWindow.set_column_widths", "awesome", "set_column_widths(save=True, **widths)", "dict",
+  "Sets column widths in screen pixels, like dragging the dividers between the titles; kept for the next time "
+  "(save=False: only now). Returns column_widths().",
+  [("widths", "int", "name= / category= / stars= / licence= in pixels."),
+   ("save", "bool", "Keep the widths in the Qt Shell settings.")],
+  example=AW + "old = aw.column_widths()\nprint(aw.set_column_widths(name=320, stars=70))\n"
+               "aw.set_column_widths(**old)")
+
+C("awesome.AwesomeWindow.fit_column", "awesome", "fit_column(column)", "int",
+  "Makes a column as wide as its text – like a double click on the divider at its right edge. Returns the width.",
+  [("column", "str", "'name', 'category', 'stars' or 'licence'.")],
+  example=AW + "old = aw.column_widths()\nprint(aw.fit_column('category'))\naw.set_column_widths(**old)")
+
+C("awesome.AwesomeWindow.reset_column_widths", "awesome", "reset_column_widths()", "dict",
+  "The default column widths again (also the header's right-click menu → Reset Column Widths).",
+  example=AW + "old = aw.column_widths()\nprint(aw.reset_column_widths())\naw.set_column_widths(**old)")
+
 C("awesome.AwesomeWindow.sort_by", "awesome", "sort_by(column, descending=None)", "str",
   "Sorts the results by a column, like a click on its title (the same column again reverses the order; ★ starts "
   "with the most stars). Returns the sort key now used (see set_filters).",

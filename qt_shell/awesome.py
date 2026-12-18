@@ -54,6 +54,8 @@ SORTS = [("list", "List order"), ("stars", "Most GitHub stars"), ("stars_asc", "
          ("category", "Category A–Z"), ("category_desc", "Category Z–A"),
          ("licence", "Licence A–Z"), ("licence_desc", "Licence Z–A")]
 COL_KEY = "awesome/columns"         # QSettings: column order, e.g. "name,stars,category,licence"
+WIDTH_KEY = "awesome/column_widths"  # QSettings: column widths, e.g. "name=260,category=170,stars=55,licence=80"
+COL_WIDTHS = {"name": 260, "category": 170, "stars": 55, "licence": 80}     # defaults (before theme.px)
 # result columns: (name, ascending sort key, descending sort key, the first click sorts descending)
 COLUMNS = [("name", "name", "name_desc", False), ("category", "category", "category_desc", False),
            ("stars", "stars_asc", "stars", True), ("licence", "licence", "licence_desc", False)]
@@ -365,6 +367,14 @@ def download(e):
     return None
 
 
+def shiboken_ok(w):
+    try:
+        import shiboken6
+        return shiboken6.isValid(w)
+    except Exception:
+        return True
+
+
 def stars_text(n):
     if not n:
         return ""
@@ -451,10 +461,11 @@ class AwesomeWindow(QtWidgets.QWidget):
         self.list.setSortingEnabled(False)
         self.list.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         hdr = self.list.header()
-        hdr.setStretchLastSection(False)
-        hdr.setSectionResizeMode(0, QtWidgets.QHeaderView.Stretch)
-        for i in (1, 2, 3):
-            hdr.setSectionResizeMode(i, QtWidgets.QHeaderView.ResizeToContents)
+        hdr.setStretchLastSection(True)          # the right-most column fills the rest
+        hdr.setSectionResizeMode(QtWidgets.QHeaderView.Interactive)   # drag a divider to resize a column
+        hdr.setMinimumSectionSize(theme.px(28))
+        for i, n in enumerate(c[0] for c in COLUMNS):
+            hdr.resizeSection(i, theme.px(COL_WIDTHS[n]))
         hdr.setSectionsClickable(True)
         hdr.setSortIndicatorShown(True)
         hdr.sectionClicked.connect(lambda col: self.sort_by(COLUMNS[col][0]))
@@ -463,13 +474,22 @@ class AwesomeWindow(QtWidgets.QWidget):
         hdr.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
         hdr.customContextMenuRequested.connect(self._header_menu)
         hdr.setToolTip("Click a column title to sort by it – click again to reverse the order.\n"
-                       "Drag a column title left / right to move the column (right-click: Reset Column Order)")
+                       "Drag the divider between two titles to make a column wider / narrower "
+                       "(double click it: fit the text).\n"
+                       "Drag a column title left / right to move the column (right-click: Reset Column Order / Widths)")
         pytips.tag(hdr, PY + "aw.sort_by('stars')   # 'name', 'category', 'stars', 'licence'\n"
                              "aw.sort_by('name', descending=True)\n"
                              "print(aw.column_order())\n"
-                             "aw.set_column_order(['name', 'stars', 'category', 'licence'])")
+                             "aw.set_column_order(['name', 'stars', 'category', 'licence'])\n"
+                             "print(aw.column_widths())\n"
+                             "aw.set_column_widths(name=300, category=180)")
         self._restore_columns()
         hdr.sectionMoved.connect(lambda *_a: self._save_columns())
+        self._width_timer = QtCore.QTimer(self)
+        self._width_timer.setSingleShot(True)
+        self._width_timer.setInterval(400)
+        self._width_timer.timeout.connect(self._save_widths)
+        hdr.sectionResized.connect(lambda *_a: self._width_timer.start())
         self.list.currentItemChanged.connect(lambda *_a: self._show_current())
         self.list.itemDoubleClicked.connect(lambda *_a: self._ui(self.open_website))
         self.list.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
@@ -660,6 +680,68 @@ class AwesomeWindow(QtWidgets.QWidget):
                 self.set_column_order(order, save=False)
         except Exception:
             pass
+        self._restore_widths()
+
+    def _restore_widths(self):
+        try:
+            v = str(QtCore.QSettings("QtShell", "QtShell").value(WIDTH_KEY, "") or "")
+            w = {}
+            for part in v.split(","):
+                n, _, x = part.partition("=")
+                if n in COL_WIDTHS and x.strip().isdigit():
+                    w[n] = int(x)
+            if w:
+                self.set_column_widths(save=False, **w)
+        except Exception:
+            pass
+
+    def _save_widths(self):
+        if not shiboken_ok(self):
+            return
+        st = QtCore.QSettings("QtShell", "QtShell")
+        old = {}
+        for part in str(st.value(WIDTH_KEY, "") or "").split(","):
+            n, _, x = part.partition("=")
+            if x.strip().isdigit():
+                old[n] = int(x)
+        w = self.column_widths()
+        last = self.column_order()[-1]           # it stretches – keep its own width, not the filled one
+        w[last] = old.get(last, theme.px(COL_WIDTHS[last]))
+        if w != {n: old.get(n) for n in w}:
+            st.setValue(WIDTH_KEY, ",".join(f"{n}={v}" for n, v in w.items()))
+
+    def column_widths(self):
+        """{'name': px, 'category': px, 'stars': px, 'licence': px} – the widths now (screen pixels). The
+        right-most column fills the rest of the list."""
+        hdr = self.list.header()
+        return {c[0]: hdr.sectionSize(i) for i, c in enumerate(COLUMNS)}
+
+    def set_column_widths(self, save=True, **widths):
+        """Sets column widths in screen pixels, e.g. set_column_widths(name=300, stars=60) – like dragging the
+        dividers between the titles. Kept for the next time (save=False: only now). Returns column_widths()."""
+        names = [c[0] for c in COLUMNS]
+        bad = [n for n in widths if n not in names]
+        if bad:
+            raise ValueError(f"unknown column {bad[0]!r} – the columns are {names}")
+        hdr = self.list.header()
+        for n, w in widths.items():
+            hdr.resizeSection(names.index(n), max(hdr.minimumSectionSize(), int(w)))
+        if save:
+            self._save_widths()
+        return self.column_widths()
+
+    def reset_column_widths(self):
+        """The default widths again."""
+        return self.set_column_widths(**{n: theme.px(w) for n, w in COL_WIDTHS.items()})
+
+    def fit_column(self, column):
+        """Makes a column as wide as its text (like a double click on the divider at its right). Returns its width."""
+        names = [c[0] for c in COLUMNS]
+        if column not in names:
+            raise ValueError(f"unknown column {column!r} – the columns are {names}")
+        self.list.resizeColumnToContents(names.index(column))
+        self._save_widths()
+        return self.column_widths()[column]
 
     def _save_columns(self):
         QtCore.QSettings("QtShell", "QtShell").setValue(COL_KEY, ",".join(self.column_order()))
@@ -675,7 +757,10 @@ class AwesomeWindow(QtWidgets.QWidget):
             m.addAction(f"Sort by {self.list.headerItem().text(col)} (Z–A / ★ fewest)",
                         lambda: self.sort_by(name, descending=not COLUMNS[col][3]))
             m.addSeparator()
+        if col >= 0:
+            m.addAction(f"Fit {self.list.headerItem().text(col)} to Its Text", lambda: self.fit_column(name))
         m.addAction("Reset Column Order", self.reset_column_order)
+        m.addAction("Reset Column Widths", self.reset_column_widths)
         m.exec(hdr.mapToGlobal(pos))
 
     def column_order(self):

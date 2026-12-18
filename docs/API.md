@@ -9980,6 +9980,10 @@ The methods below belong to the object you get with `aw = qt_shell.api.awesome_b
 | [`AwesomeWindow.column_order`](#awesomewindowcolumn_order) | The result columns from left to right ('name', 'category', 'stars', 'licence'); drag a column title to change it. |
 | [`AwesomeWindow.set_column_order`](#awesomewindowset_column_order) | Moves the result columns into this order (left to right) – like dragging their titles; columns not listed follow in their order. |
 | [`AwesomeWindow.reset_column_order`](#awesomewindowreset_column_order) | Name, Category, ★, Licence again (also the header's right-click menu → Reset Column Order). |
+| [`AwesomeWindow.column_widths`](#awesomewindowcolumn_widths) | Widths of the result columns in screen pixels: {'name', 'category', 'stars', 'licence'} – drag the divider between two titles to change one; the right-most column fills the rest. |
+| [`AwesomeWindow.set_column_widths`](#awesomewindowset_column_widths) | Sets column widths in screen pixels, like dragging the dividers between the titles; kept for the next time (save=False: only now). |
+| [`AwesomeWindow.fit_column`](#awesomewindowfit_column) | Makes a column as wide as its text – like a double click on the divider at its right edge. |
+| [`AwesomeWindow.reset_column_widths`](#awesomewindowreset_column_widths) | The default column widths again (also the header's right-click menu → Reset Column Widths). |
 | [`AwesomeWindow.sort_by`](#awesomewindowsort_by) | Sorts the results by a column, like a click on its title (the same column again reverses the order; ★ starts with the most stars). |
 | [`AwesomeWindow.select`](#awesomewindowselect) | Selects an entry (clears the search / category / filters when they would hide it). |
 | [`AwesomeWindow.selected`](#awesomewindowselected) | Id of the selected entry. |
@@ -10183,6 +10187,81 @@ aw = qt_shell.api.awesome_blender(show=True)
 old = aw.column_order()
 print(aw.reset_column_order())
 aw.set_column_order(old)
+```
+
+#### AwesomeWindow.column_widths
+
+**Synopsis:** `AwesomeWindow.column_widths()`  
+**Returns:** dict
+
+Widths of the result columns in screen pixels: {'name', 'category', 'stars', 'licence'} – drag the divider between two titles to change one; the right-most column fills the rest.
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+print(aw.column_widths())
+```
+
+#### AwesomeWindow.set_column_widths
+
+**Synopsis:** `AwesomeWindow.set_column_widths(save=True, **widths)`  
+**Returns:** dict
+
+Sets column widths in screen pixels, like dragging the dividers between the titles; kept for the next time (save=False: only now). Returns column_widths().
+
+| Parameter | Type | Description |
+|---|---|---|
+| `widths` | int | name= / category= / stars= / licence= in pixels. |
+| `save` | bool | Keep the widths in the Qt Shell settings. |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+old = aw.column_widths()
+print(aw.set_column_widths(name=320, stars=70))
+aw.set_column_widths(**old)
+```
+
+#### AwesomeWindow.fit_column
+
+**Synopsis:** `AwesomeWindow.fit_column(column)`  
+**Returns:** int
+
+Makes a column as wide as its text – like a double click on the divider at its right edge. Returns the width.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `column` | str | 'name', 'category', 'stars' or 'licence'. |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+old = aw.column_widths()
+print(aw.fit_column('category'))
+aw.set_column_widths(**old)
+```
+
+#### AwesomeWindow.reset_column_widths
+
+**Synopsis:** `AwesomeWindow.reset_column_widths()`  
+**Returns:** dict
+
+The default column widths again (also the header's right-click menu → Reset Column Widths).
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+old = aw.column_widths()
+print(aw.reset_column_widths())
+aw.set_column_widths(**old)
 ```
 
 #### AwesomeWindow.sort_by
