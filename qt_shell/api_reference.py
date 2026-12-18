@@ -2641,7 +2641,20 @@ C("awesome.AwesomeWindow.copy_link", "awesome", "copy_link(id=None)", "str",
   example=AW + "print(aw.copy_link(aw.search('looptools')[0]))")
 
 C("awesome.AwesomeWindow.source_info", "awesome", "source_info()", "dict",
-  "entries, fetched (date of the list), file, source of the list shown.", example=AW + "print(aw.source_info())")
+  "entries, fetched (date of the list), file, source of the list shown; recommended = tools, updated, file, "
+  "source of the Recommended by Creators list.", example=AW + "print(aw.source_info())")
+
+C("awesome.AwesomeWindow.recommended", "awesome", "recommended()", "list of dict",
+  "The Recommended by Creators tools (the window's first section, from readme_recommended_tools.md of the Qt Shell "
+  "repository) – like entries(), plus author and price.",
+  example=AW + "for e in aw.recommended():\n    print(e['title'], '–', e['author'], '–', e['price'], e['url'])\n"
+               "aw.set_category('recommended')")
+
+C("awesome.AwesomeWindow.update_recommended", "awesome", "update_recommended(wait=False)", "int or None",
+  "Downloads only the Recommended by Creators list from GitHub (readme_recommended_tools.md) and keeps it in the "
+  "Qt Shell config folder; the window does it by itself when it opens if Blender's Allow Online Access is on.",
+  [("wait", "bool", "Block and return the number of tools (else it runs in a thread and returns None).")],
+  example=AW + "print(aw.update_recommended(wait=True))", run=False)
 
 C("awesome.AwesomeWindow.update", "awesome", "update(wait=False)", "int or None",
   "Downloads the current list from GitHub (about 1.6 MB) and keeps it in the Qt Shell config folder. In a thread; "

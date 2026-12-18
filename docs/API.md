@@ -9986,7 +9986,9 @@ The methods below belong to the object you get with `aw = qt_shell.api.awesome_b
 | [`AwesomeWindow.download`](#awesomewindowdownload) | Opens the download page in the default browser (the browser downloads – Qt Shell installs nothing). |
 | [`AwesomeWindow.open_repository`](#awesomewindowopen_repository) | Opens the GitHub repository (None when the entry has none). |
 | [`AwesomeWindow.copy_link`](#awesomewindowcopy_link) | Copies the web page's address to the clipboard. |
-| [`AwesomeWindow.source_info`](#awesomewindowsource_info) | entries, fetched (date of the list), file, source of the list shown. |
+| [`AwesomeWindow.source_info`](#awesomewindowsource_info) | entries, fetched (date of the list), file, source of the list shown; recommended = tools, updated, file, source of the Recommended by Creators list. |
+| [`AwesomeWindow.recommended`](#awesomewindowrecommended) | The Recommended by Creators tools (the window's first section, from readme_recommended_tools.md of the Qt Shell repository) – like entries(), plus author and price. |
+| [`AwesomeWindow.update_recommended`](#awesomewindowupdate_recommended) | Downloads only the Recommended by Creators list from GitHub (readme_recommended_tools.md) and keeps it in the Qt Shell config folder; the window does it by itself when it opens if Blender's Allow Online Access is on. |
 | [`AwesomeWindow.update`](#awesomewindowupdate) | Downloads the current list from GitHub (about 1.6 MB) and keeps it in the Qt Shell config folder. |
 
 #### awesome_blender
@@ -10303,7 +10305,7 @@ print(aw.copy_link(aw.search('looptools')[0]))
 **Synopsis:** `AwesomeWindow.source_info()`  
 **Returns:** dict
 
-entries, fetched (date of the list), file, source of the list shown.
+entries, fetched (date of the list), file, source of the list shown; recommended = tools, updated, file, source of the Recommended by Creators list.
 
 **Example** (✔ tested)
 
@@ -10311,6 +10313,42 @@ entries, fetched (date of the list), file, source of the list shown.
 import qt_shell
 aw = qt_shell.api.awesome_blender(show=True)
 print(aw.source_info())
+```
+
+#### AwesomeWindow.recommended
+
+**Synopsis:** `AwesomeWindow.recommended()`  
+**Returns:** list of dict
+
+The Recommended by Creators tools (the window's first section, from readme_recommended_tools.md of the Qt Shell repository) – like entries(), plus author and price.
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+for e in aw.recommended():
+    print(e['title'], '–', e['author'], '–', e['price'], e['url'])
+aw.set_category('recommended')
+```
+
+#### AwesomeWindow.update_recommended
+
+**Synopsis:** `AwesomeWindow.update_recommended(wait=False)`  
+**Returns:** int or None
+
+Downloads only the Recommended by Creators list from GitHub (readme_recommended_tools.md) and keeps it in the Qt Shell config folder; the window does it by itself when it opens if Blender's Allow Online Access is on.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `wait` | bool | Block and return the number of tools (else it runs in a thread and returns None). |
+
+**Example** (not run by the test – )
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+print(aw.update_recommended(wait=True))
 ```
 
 #### AwesomeWindow.update

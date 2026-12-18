@@ -9,6 +9,10 @@ Data: the list's own catalog (`web/public/catalog.json` + GitHub stars from `web
 CC0) reduced to English (`compact`). A copy ships with the add-on (`awesome_blender.json`, made by
 `tools/make_awesome_blender.py`); *Update from GitHub* fetches the current list in a thread and keeps it in
 the Qt Shell config folder (only on that click – Blender's "Allow Online Access" may be off).
+Recommended by Creators: Qt Shell's own list – `readme_recommended_tools.md` in the Qt Shell repository
+(`parse_recommended`: '## Category', '### Tool', '- Field: value', description), shown as the first section.
+A copy ships with the add-on; the window reads the current one from GitHub when it opens (only with Blender's
+Allow Online Access on) and on *Update from GitHub*; the newer one by its 'Updated:' date wins.
 Python: qt_shell.api.awesome_blender().
 """
 import json
@@ -29,6 +33,16 @@ RAW = f"https://raw.githubusercontent.com/{REPO}/HEAD/"     # the default branch
 CATALOG_URL = RAW + "web/public/catalog.json"
 META_URL = RAW + "web/src/data/github_meta.json"
 FILE = "awesome_blender.json"
+# "Recommended by Creators" – Qt Shell's own list (readme_recommended_tools.md in the Qt Shell repository)
+REC_REPO = "xmoner/blender-qt-shell"
+REC_FILE = "readme_recommended_tools.md"
+REC_URL = f"https://raw.githubusercontent.com/{REC_REPO}/HEAD/{REC_FILE}"
+REC_PAGE = f"https://github.com/{REC_REPO}/blob/main/{REC_FILE}"
+REC_BUNDLED = os.path.join(os.path.dirname(__file__), REC_FILE)
+REC_SECTION = "recommended"
+REC_TITLE = "Recommended by Creators"
+REC_EMOJI = "⭐"
+REC_COLOR = "#f2c14e"
 BUNDLED = os.path.join(os.path.dirname(__file__), FILE)
 PY = "import qt_shell\naw = qt_shell.api.awesome_blender(show=True)\n"
 
@@ -116,6 +130,131 @@ def compact(catalog, meta=None, fetched=""):
             "sections": sections, "entries": uniq}
 
 
+def _slug(t):
+    return re.sub(r"[^a-z0-9]+", "-", (t or "").lower()).strip("-") or "item"
+
+
+REC_FIELDS = {"link": "url", "url": "url", "website": "url", "author": "author", "price": "price",
+              "tags": "tags", "repo": "repo", "repository": "repo", "licence": "licenses", "license": "licenses",
+              "blender": "bmin", "download": "dl", "extension": "ext"}
+_LIC = {"gpl": "gpl", "gplv2": "gpl", "gplv3": "gpl", "mit": "mit", "cc0": "zero", "zero": "zero", "cc": "cc",
+        "cc-by": "by", "cc by": "by"}
+
+
+def parse_recommended(text):
+    """readme_recommended_tools.md → {'updated', 'categories': [{'id','title'}], 'entries': [...]} in the entry
+    format of compact() (section 'recommended'). '## Category', '### Tool', '- Field: value' lines, then the
+    description; HTML comments are skipped."""
+    text = re.sub(r"<!--.*?-->", "", text or "", flags=re.S)
+    m = re.search(r"^\s*Updated:\s*(\S+)", text, re.M | re.I)
+    out = {"updated": m.group(1) if m else "", "categories": [], "entries": []}
+    cat = None
+    cur = None
+    seen = set()
+
+    def finish():
+        if cur and cur.get("url"):
+            cur["desc"] = " ".join(" ".join(cur.pop("_desc")).split())
+            out["entries"].append(cur)
+
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith("### "):
+            finish()
+            title = line[4:].strip()
+            if cat is None:
+                cat = {"id": f"{REC_SECTION}/tools", "emoji": "", "title": "Tools"}
+                out["categories"].append(cat)
+            key = f"{REC_SECTION}/{_slug(title)}"
+            n = 2
+            while key in seen:
+                key = f"{REC_SECTION}/{_slug(title)}-{n}"
+                n += 1
+            seen.add(key)
+            cur = {"id": key, "kind": "item", "section": REC_SECTION, "category": cat["id"], "subgroup": "",
+                   "title": title, "url": "", "desc": "", "tags": [], "paid": False, "licenses": [], "repo": "",
+                   "ext": "", "install": "", "bmin": "", "bmax": "", "links": [], "media": "", "added": "",
+                   "stars": 0, "archived": False, "author": "", "price": "", "dl": "", "recommended": True,
+                   "_desc": []}
+        elif line.startswith("## "):
+            finish()
+            cur = None
+            title = line[3:].strip()
+            cat = {"id": f"{REC_SECTION}/{_slug(title)}", "emoji": "", "title": title}
+            if all(c["id"] != cat["id"] for c in out["categories"]):
+                out["categories"].append(cat)
+        elif line.startswith("# "):
+            continue
+        elif cur is not None:
+            fm = re.match(r"^[-*]\s*([A-Za-z ]+?)\s*:\s*(.+)$", line)
+            field = REC_FIELDS.get(fm.group(1).strip().lower()) if fm else None
+            if field:
+                val = fm.group(2).strip()
+                lm = re.match(r"^\[[^\]]*\]\((.+)\)$", val)       # [text](url) → url
+                if lm:
+                    val = lm.group(1)
+                if field == "tags":
+                    cur["tags"] = [t.strip() for t in val.split(",") if t.strip()]
+                elif field == "licenses":
+                    cur["licenses"] = [_LIC.get(l.strip().lower(), l.strip()) for l in val.split(",") if l.strip()]
+                elif field == "price":
+                    cur["price"] = val
+                    cur["paid"] = val.lower() not in ("free", "0", "$0", "0 €", "pay what you want", "name a fair price")
+                else:
+                    cur[field] = val
+            elif line:
+                cur["_desc"].append(line)
+    finish()
+    for e in out["entries"]:
+        if e["dl"]:
+            e["links"].append(["Download", e["dl"], "download"])
+    return out
+
+
+def rec_cache_path():
+    return os.path.join(os.path.dirname(cache_path()), REC_FILE)
+
+
+def load_recommended():
+    """The newest Recommended by Creators list (by its 'Updated:' date): the copy fetched from GitHub or the one
+    shipped with Qt Shell. Adds '_path'."""
+    best = None
+    for p in (rec_cache_path(), REC_BUNDLED):
+        try:
+            with open(p, encoding="utf-8") as f:
+                d = parse_recommended(f.read())
+            d["_path"] = p
+            if best is None or d["updated"] > best["updated"]:
+                best = d
+        except Exception:
+            pass
+    return best or {"updated": "", "categories": [], "entries": [], "_path": ""}
+
+
+def fetch_recommended(path=None):
+    """Downloads readme_recommended_tools.md from the Qt Shell repository, saves it and returns it parsed."""
+    text = _get(REC_URL, timeout=20).decode("utf-8")
+    d = parse_recommended(text)
+    if not d["entries"]:
+        raise ValueError(f"{REC_FILE} on GitHub has no tools")
+    path = path or rec_cache_path()
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+    d["_path"] = path
+    return d
+
+
+def merge_recommended(data, rec):
+    """The awesome-blender list with Recommended by Creators as its first section."""
+    d = dict(data)
+    d["sections"] = ([{"id": REC_SECTION, "emoji": REC_EMOJI, "title": REC_TITLE, "categories": rec["categories"]}]
+                     + [s for s in data.get("sections", []) if s["id"] != REC_SECTION])
+    d["entries"] = list(rec["entries"]) + [e for e in data.get("entries", []) if e.get("section") != REC_SECTION]
+    return d
+
+
 def cache_path():
     try:
         d = bpy.utils.user_resource("CONFIG", path="qt_shell", create=True)
@@ -186,6 +325,15 @@ def is_open(e):
 def download(e):
     """(label, url, explanation) of the best download place of an entry, or None (web pages only)."""
     repo, ext, inst = e.get("repo"), e.get("ext"), e.get("install")
+    if e.get("recommended") and not ext and not repo:
+        u = e.get("dl") or e.get("url")
+        if not u:
+            return None
+        price = e.get("price") or ("paid" if e.get("paid") else "")
+        why = (f"{price} – get it on its page" if price else "Get it on its page")
+        if "gumroad.com" in u and not e.get("paid"):
+            why += " (Gumroad: type 0 as the price, then click “I want this!”)"
+        return ("Download Page", u, why)
     market = next((u for _l, u, t in e.get("links", []) if t == "market"), "")
     if ext:
         return ("Download (Blender Extensions)", f"https://extensions.blender.org/add-ons/{ext}/",
@@ -241,10 +389,15 @@ class AwesomeWindow(QtWidgets.QWidget):
         self.sec_titles = {}
         self._shown = []
         self._busy = False
+        self._rec_busy = False
         self._last_error = ""
+        self.awesome = None
+        self.rec = None
         self._build()
         self.resize(theme.px(1180), theme.px(720))
         self.reload()
+        if getattr(bpy.app, "online_access", False):    # Blender's "Allow Online Access"
+            self.update_recommended()
 
     # ---------------- UI
     def _build(self):
@@ -352,7 +505,7 @@ class AwesomeWindow(QtWidgets.QWidget):
         split.setStretchFactor(0, 0)
         split.setStretchFactor(1, 3)
         split.setStretchFactor(2, 2)
-        split.setSizes([theme.px(220), theme.px(560), theme.px(400)])
+        split.setSizes([theme.px(260), theme.px(530), theme.px(390)])
         lay.addWidget(split, 1)
 
         bottom = QtWidgets.QHBoxLayout()
@@ -362,7 +515,8 @@ class AwesomeWindow(QtWidgets.QWidget):
         bottom.addWidget(self.info, 1)
         self.update_btn = QtWidgets.QPushButton("Update from GitHub", self)
         self.update_btn.setToolTip("Downloads the current list from github.com/agmmnn/awesome-blender "
-                                   "(about 1.6 MB) and keeps it for the next time")
+                                   f"(about 1.6 MB) and the {REC_TITLE} list ({REC_FILE} of the Qt Shell "
+                                   "repository) and keeps them for the next time")
         self.update_btn.clicked.connect(lambda _=False: self.update())
         pytips.tag(self.update_btn, PY + "aw.update()")
         bottom.addWidget(self.update_btn)
@@ -374,9 +528,11 @@ class AwesomeWindow(QtWidgets.QWidget):
         self._timer.timeout.connect(self._filter)
 
     # ---------------- data → UI
-    def reload(self, data=None):
-        """Shows the list (`data` or the newest saved one) again."""
-        self.data = data or load()
+    def reload(self, data=None, rec=None):
+        """Shows the list (`data` / `rec` or the newest saved ones) again."""
+        self.awesome = data or (self.awesome if self.awesome is not None and rec is not None else load())
+        self.rec = rec or load_recommended()
+        self.data = merge_recommended(self.awesome, self.rec)
         ents = self.data.get("entries", [])
         self.by_id = {e["id"]: e for e in ents}
         self.sec_titles = {s["id"]: f"{s['emoji']} {s['title']}".strip() for s in self.data.get("sections", [])}
@@ -398,6 +554,14 @@ class AwesomeWindow(QtWidgets.QWidget):
         for s in self.data.get("sections", []):
             si = QtWidgets.QTreeWidgetItem(self.cat_tree, [f"{self.sec_titles[s['id']]}  ({count.get(s['id'], 0)})"])
             si.setData(0, QtCore.Qt.UserRole, s["id"])
+            if s["id"] == REC_SECTION:
+                f = si.font(0)
+                f.setBold(True)
+                si.setFont(0, f)
+                si.setForeground(0, QtGui.QBrush(QtGui.QColor(REC_COLOR)))
+                si.setToolTip(0, "Tools the Qt Shell creators use and recommend – read from "
+                                 f"{REC_FILE} on GitHub")
+                si.setExpanded(True)
             for c in s["categories"]:
                 ci = QtWidgets.QTreeWidgetItem(si, [f"{self.cat_titles[c['id']]}  ({count.get(c['id'], 0)})"])
                 ci.setData(0, QtCore.Qt.UserRole, c["id"])
@@ -409,8 +573,12 @@ class AwesomeWindow(QtWidgets.QWidget):
         d = self.data
         when = d.get("fetched") or "?"
         src = "shipped with Qt Shell" if d.get("_path") == BUNDLED else "downloaded"
-        txt = (f"{len(d.get('entries', []))} entries · list from {when} ({src}) · "
-               f'<a style="color:#7fb8ff" href="{PAGE}">github.com/{REPO}</a> (CC0)')
+        rec = self.rec or {}
+        nrec = len(rec.get("entries", []))
+        txt = (f"{len(d.get('entries', [])) - nrec} entries · list from {when} ({src}) · "
+               f'<a style="color:#7fb8ff" href="{PAGE}">github.com/{REPO}</a> (CC0) · '
+               f'<a style="color:{REC_COLOR}" href="{REC_PAGE}">{REC_EMOJI} {nrec} recommended</a>'
+               + (f" ({rec['updated']})" if rec.get("updated") else ""))
         if extra:
             txt += f" · {extra}"
         self.info.setText(txt)
@@ -455,11 +623,15 @@ class AwesomeWindow(QtWidgets.QWidget):
                 title += "  💰"
             if e.get("archived"):
                 title += "  (archived)"
+            if e.get("recommended"):
+                title = f"{REC_EMOJI} {title}"
             lic = ", ".join(LICENSES.get(l, l) for l in e["licenses"])
             it = QtWidgets.QTreeWidgetItem([title, self.cat_titles.get(e["category"], ""), stars_text(e["stars"]), lic])
             it.setData(0, QtCore.Qt.UserRole, e["id"])
             it.setToolTip(0, e["desc"])
             it.setTextAlignment(2, QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+            if e.get("recommended"):
+                it.setForeground(0, QtGui.QBrush(QtGui.QColor(REC_COLOR)))
             items.append(it)
             if e["id"] == cur:
                 keep = it
@@ -495,7 +667,13 @@ class AwesomeWindow(QtWidgets.QWidget):
         if e["desc"]:
             parts.append(f"<p>{esc(e['desc'])}</p>")
         facts = []
-        if e["paid"]:
+        if e.get("recommended"):
+            facts.append(f"<span style='color:{REC_COLOR}'>{REC_EMOJI} {REC_TITLE}</span>")
+        if e.get("author"):
+            facts.append("by " + esc(e["author"]))
+        if e.get("price"):
+            facts.append(("💰 " if e["paid"] else "") + esc(e["price"]))
+        elif e["paid"]:
             facts.append("💰 paid")
         if e["licenses"]:
             facts.append("Licence: " + ", ".join(LICENSES.get(l, l) for l in e["licenses"]))
@@ -795,16 +973,25 @@ class AwesomeWindow(QtWidgets.QWidget):
         return u
 
     def source_info(self):
-        """{'entries', 'fetched', 'file', 'source'} of the list shown."""
+        """{'entries', 'fetched', 'file', 'source', 'recommended': {'tools', 'updated', 'file', 'source'}} of the
+        lists shown."""
         d = self.data
+        r = self.rec or {}
         return {"entries": len(d.get("entries", [])), "fetched": d.get("fetched", ""),
-                "file": d.get("_path", ""), "source": d.get("source", PAGE)}
+                "file": d.get("_path", ""), "source": d.get("source", PAGE),
+                "recommended": {"tools": len(r.get("entries", [])), "updated": r.get("updated", ""),
+                                "file": r.get("_path", ""), "source": REC_PAGE}}
 
     def update(self, wait=False):
         """Downloads the current list from GitHub (in a thread; wait=True blocks and returns the entry count)."""
         if wait:
             d = fetch()
-            self.reload(d)
+            try:
+                r = fetch_recommended()
+            except Exception as ex:
+                bridge.log(f"Recommended by Creators update: {ex}", "WARNING")
+                r = None
+            self.reload(d, r)
             return len(d["entries"])
         if self._busy:
             return None
@@ -816,11 +1003,51 @@ class AwesomeWindow(QtWidgets.QWidget):
 
         def work():
             try:
-                br.done.emit(fetch(), None)
+                d = fetch()
             except Exception as ex:
                 br.done.emit(None, str(ex))
+                return
+            try:
+                r = fetch_recommended()
+            except Exception as ex:
+                r = {"_error": str(ex)}
+            br.done.emit((d, r), None)
         threading.Thread(target=work, daemon=True, name="QtShell awesome-blender").start()
         return None
+
+    def update_recommended(self, wait=False):
+        """Downloads only the Recommended by Creators list (readme_recommended_tools.md of the Qt Shell repository)
+        – in a thread; wait=True blocks and returns its tool count. The window does this by itself when it opens
+        if Blender's Allow Online Access is on."""
+        if wait:
+            r = fetch_recommended()
+            self.reload(rec=r)
+            return len(r["entries"])
+        if self._rec_busy:
+            return None
+        self._rec_busy = True
+        br = _Bridge(self)
+        br.done.connect(self._rec_updated)
+
+        def work():
+            try:
+                br.done.emit(fetch_recommended(), None)
+            except Exception as ex:
+                br.done.emit(None, str(ex))
+        threading.Thread(target=work, daemon=True, name="QtShell recommended tools").start()
+        return None
+
+    def _rec_updated(self, rec, err):
+        self._rec_busy = False
+        if err:
+            bridge.log(f"Recommended by Creators update: {err}", "WARNING")
+            return
+        if rec.get("updated", "") >= (self.rec or {}).get("updated", ""):
+            self.reload(rec=rec)
+
+    def recommended(self):
+        """The Recommended by Creators tools (dicts like entries(); also 'author', 'price')."""
+        return [{k: v for k, v in e.items() if not k.startswith("_")} for e in (self.rec or {}).get("entries", [])]
 
     def _updated(self, data, err):
         self._busy = False
@@ -832,7 +1059,12 @@ class AwesomeWindow(QtWidgets.QWidget):
             self._info(f"<span style='color:#e06060'>update failed: {err}</span>")
             return
         self._last_error = ""
-        self.reload(data)
+        data, rec = data
+        rec_err = rec.pop("_error", None) if isinstance(rec, dict) else None
+        self.reload(data, rec if rec and not rec_err else None)
+        if rec_err:
+            bridge.log(f"Recommended by Creators update: {rec_err}", "WARNING")
+            self._info(f"<span style='color:#e0a050'>{REC_TITLE}: {rec_err}</span>")
         self._status(f"Awesome Blender: {len(data['entries'])} entries, list from {data['fetched']}")
 
 
