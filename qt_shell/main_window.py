@@ -1165,6 +1165,13 @@ class MainWindow(QtWidgets.QMainWindow):
         self._hdr_toggle(bar, lay, "▣", "Toggle X-Ray (Alt+Z)", lambda: getattr(sp().shading, xray_attr()),
                          lambda on: setattr(sp().shading, xray_attr(), on),
                          "qt_shell.api.view3d_space().shading.show_xray = True   # in Wireframe: show_xray_wireframe")
+        # the whole 3D Viewport on / off (off = nothing is drawn, Qt Shell keeps running)
+        from . import viewport as _vpm
+        lay.addSpacing(theme.px(4))
+        vb = self._hdr_toggle(bar, lay, "⏻", "3D Viewport On / Off", _vpm.enabled, _vpm.set_enabled,
+                              "from qt_shell import viewport\nviewport.set_enabled(False)   # True = on again")
+        keymap.tip(vb, "3D Viewport On / Off ({window.toggle_viewport}) – off: nothing is drawn (no GPU work, no "
+                       "background caching), the rest of Qt Shell keeps running")
         # Blender's viewport: its asset shelf (brushes at the bottom in Sculpt Mode …) shown / hidden
         from . import sculptview, blicons
         lay.addSpacing(theme.px(4))
@@ -1303,7 +1310,25 @@ class MainWindow(QtWidgets.QMainWindow):
             self.viewports.update_all()
         a.toggled.connect(boxes)
         m.addAction("Camera to View", self._camera_to_view)
+        m.addSeparator()
+        from . import viewport as _vpm
+        a = m.addAction("")
+        keymap.tip(a, "3D Viewport On\t{window.toggle_viewport}", "setText")
+        a.setCheckable(True)
+        a.setChecked(_vpm.enabled())
+        a.setToolTip("Off: the 3D Viewport draws nothing (no GPU work, no background caching, no Blender "
+                     "viewport) – the rest of Qt Shell keeps running")
+        a.toggled.connect(lambda on: _vpm.set_enabled(on))
+        pytips.tag(a, "from qt_shell import viewport\nviewport.set_enabled(False)   # True = on again")
+        self._vp_enable_acts = [x for x in getattr(self, "_vp_enable_acts", []) if _alive(x)] + [a]
+        m.aboutToShow.connect(lambda a=a: (a.blockSignals(True), a.setChecked(_vpm.enabled()),
+                                           a.blockSignals(False)))
         return m
+
+    def toggle_viewport_enabled(self):
+        """3D Viewport on / off (View menu, 3D header ⏻, keymap window.toggle_viewport)."""
+        from . import viewport as _vpm
+        return _vpm.set_enabled(not _vpm.enabled())
 
     def _build_menus(self):
         mb = self.menuBar()
@@ -1385,6 +1410,7 @@ class MainWindow(QtWidgets.QMainWindow):
         sc("window.nla", lambda: self.show_nla())
         sc("window.track_editor", lambda: self.show_track_editor())
         sc("window.awesome_blender", lambda: self.show_awesome_blender())
+        sc("window.toggle_viewport", lambda: self.toggle_viewport_enabled())
         sc("window.render", lambda: self.render_image(False))
         sc("window.render_anim", lambda: self.render_image(True))
         # Esc cancels a running render; enabled only while rendering, so Esc keeps its other uses
@@ -2830,6 +2856,14 @@ QT_SHELL_LINKS = (
      "Open a new issue on GitHub – please add the version from the status bar and <temp>/qtshell.log"),
     ("Qt Shell on GitHub", QT_SHELL_REPO, "The Qt Shell source code repository"),
 )
+
+
+def _alive(obj):
+    try:
+        import shiboken6
+        return shiboken6.isValid(obj)
+    except Exception:
+        return True
 
 
 def _km_text(aid):

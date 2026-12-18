@@ -65,6 +65,9 @@ def set_setting(value):
 
 
 def wanted(mode=None):
+    from . import viewport
+    if not viewport.enabled():          # the whole 3D Viewport is turned off
+        return False
     s = setting()
     if s == "always":
         return True

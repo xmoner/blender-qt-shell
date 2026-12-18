@@ -34,6 +34,59 @@ NAV_SCALE = 1.0   # default resolution factor while orbiting / panning / zooming
 NAV_IDLE = 0.2    # seconds after the last interactive change before the full-quality frame is drawn
 
 
+# ---------------------------------------------------------------- 3D Viewport on / off (since 0.146.0)
+ENABLED_KEY = "viewport/enabled"
+_enabled = None
+
+
+def enabled():
+    """False when the artist turned the whole 3D Viewport off (View menu / 3D header ⏻): Qt Shell keeps
+    running, but nothing is drawn into it – no offscreen drawing, no background caching, no embedded
+    Blender viewport."""
+    global _enabled
+    if _enabled is None:
+        v = QtCore.QSettings("QtShell", "QtShell").value(ENABLED_KEY, True)
+        _enabled = v not in (False, "false", "0", 0)
+    return _enabled
+
+
+def set_enabled(on):
+    """Turns the 3D Viewport on / off (kept for the next start)."""
+    global _enabled
+    on = bool(on)
+    if on == enabled():
+        return on
+    _enabled = on
+    QtCore.QSettings("QtShell", "QtShell").setValue(ENABLED_KEY, on)
+    from . import app, sculptview
+    win = app._win
+    try:
+        sculptview.sync()                    # Blender's embedded view leaves / comes back
+    except Exception as ex:
+        bridge.log(f"3D Viewport on / off: {ex}", "WARNING")
+    area = getattr(win, "viewports", None) if win is not None else None
+    for v in (area.views if area is not None else []):
+        if not on:
+            v._image = None
+        v._dirty = True
+        v.update()
+    try:
+        win._sync_header()
+        for act in getattr(win, "_vp_enable_acts", []):
+            try:
+                if act.isChecked() != on:
+                    act.blockSignals(True)
+                    act.setChecked(on)
+                    act.blockSignals(False)
+            except RuntimeError:
+                pass
+        win.statusBar().showMessage("3D Viewport on" if on else
+                                    "3D Viewport off – Qt Shell keeps running, nothing is drawn", 4000)
+    except Exception:
+        pass
+    return on
+
+
 def _visible_objects():
     """The visible objects of the view layer – bpy.context.visible_objects exists only in a context with a
     3D view (not e.g. right after Blender's embedded views were closed for a layout change)."""
@@ -385,7 +438,7 @@ class Viewport(QtWidgets.QWidget):
 
     # ------------------------------------------------------------ render
     def _tick(self):
-        if not self.isVisible() or bridge.is_rendering():
+        if not self.isVisible() or bridge.is_rendering() or not enabled():
             return
         if getattr(self.hub, "playing", False):
             return   # during playback every frame is drawn by render_now()
@@ -413,6 +466,8 @@ class Viewport(QtWidgets.QWidget):
 
     def render_frame(self):
         from . import sculptview
+        if not enabled():                   # the artist turned the 3D Viewport off
+            return
         if sculptview.covers(self):         # Blender's own 3D view covers this one
             return
         if bridge.gpu_held():               # no GPU context right now (a Blender window was just closed)
@@ -592,8 +647,34 @@ class Viewport(QtWidgets.QWidget):
         raise last
 
     # ------------------------------------------------------------ drawing in Qt
+    def _off_button_rect(self):
+        w, h = theme.px(260), theme.px(34)
+        return QtCore.QRect((self.width() - w) // 2, self.height() // 2 + theme.px(6), w, h)
+
+    def _paint_off(self, p):
+        r = self.rect()
+        p.fillRect(r, QtGui.QColor("#2a2a2a"))
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        f = p.font()
+        f.setPointSizeF(f.pointSizeF() * 1.25)
+        p.setFont(f)
+        p.setPen(QtGui.QColor("#9a9a9a"))
+        p.drawText(QtCore.QRect(0, r.height() // 2 - theme.px(40), r.width(), theme.px(36)),
+                   QtCore.Qt.AlignCenter, "3D Viewport is off")
+        b = self._off_button_rect()
+        p.setPen(QtGui.QPen(QtGui.QColor("#5680c2"), 1))
+        p.setBrush(QtGui.QColor("#3a4a63" if b.contains(self.mapFromGlobal(QtGui.QCursor.pos())) else "#33405a"))
+        p.drawRoundedRect(b, 4, 4)
+        f.setPointSizeF(f.pointSizeF() / 1.25)
+        p.setFont(f)
+        p.setPen(QtGui.QColor("#e8e8e8"))
+        p.drawText(b, QtCore.Qt.AlignCenter, "⏻  Turn the 3D Viewport On")
+
     def paintEvent(self, _ev):
         p = QtGui.QPainter(self)
+        if not enabled():
+            self._paint_off(p)
+            return
         r = self.rect()
         grad = QtGui.QLinearGradient(0, 0, 0, r.height())
         grad.setColorAt(0, QtGui.QColor("#454545"))
@@ -1780,6 +1861,10 @@ class Viewport(QtWidgets.QWidget):
         QtCore.QTimer.singleShot(0, lambda: iddrop.drop_qt_view(self, pos, ids))
 
     def mousePressEvent(self, ev):
+        if not enabled():                    # only the "Turn On" button works while it is off
+            if ev.button() == QtCore.Qt.LeftButton and self._off_button_rect().contains(ev.position().toPoint()):
+                set_enabled(True)
+            return
         pos = ev.position()
         b = ev.button()
         mods = ev.modifiers()
@@ -1854,6 +1939,8 @@ class Viewport(QtWidgets.QWidget):
             self._context_menu(ev.globalPosition().toPoint())
 
     def mouseDoubleClickEvent(self, ev):
+        if not enabled():
+            return
         if self.bp_tools.double_click(ev, ev.position()):
             return
         if self.ann_tools.double_click(ev, ev.position()):
@@ -1883,6 +1970,9 @@ class Viewport(QtWidgets.QWidget):
         return False
 
     def mouseMoveEvent(self, ev):
+        if not enabled():
+            self.update(self._off_button_rect().adjusted(-2, -2, 2, 2))    # hover look of the button
+            return
         pos = ev.position()
         if self._vmodal:
             self._vmodal.mouse_move(pos, bool(ev.modifiers() & QtCore.Qt.ShiftModifier))
@@ -2026,6 +2116,8 @@ class Viewport(QtWidgets.QWidget):
             self.update()
 
     def wheelEvent(self, ev):
+        if not enabled():
+            return
         if self.bp_tools.wheel(ev):
             return
         if self.mesh_tools.wheel(ev):          # loop cut: number of cuts
@@ -2084,6 +2176,9 @@ class Viewport(QtWidgets.QWidget):
         super().keyReleaseEvent(ev)
 
     def keyPressEvent(self, ev):
+        if not enabled():
+            ev.ignore()                      # window shortcuts still work, nothing happens in the view
+            return
         key = ev.key()
         mods = ev.modifiers()
         text = ev.text()

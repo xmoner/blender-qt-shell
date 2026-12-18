@@ -253,6 +253,17 @@ import qt_shell.api as qs
 qs.redraw()
 ''')
 
+C("api.viewport_enabled", "views", "viewport_enabled()", "bool",
+  "False when the whole 3D Viewport is turned off (View → 3D Viewport On, the 3D header's ⏻ button).",
+  example="import qt_shell\nprint(qt_shell.api.viewport_enabled())")
+
+C("api.set_viewport_enabled", "views", "set_viewport_enabled(on=True)", "bool",
+  "Turns the whole 3D Viewport on / off. Off: nothing is drawn into it – no GPU work, no background caching, "
+  "no embedded Blender viewport; the rest of Qt Shell keeps running. Kept for the next start.",
+  [("on", "bool", "True = on, False = off.")],
+  example="import qt_shell\nwas = qt_shell.api.viewport_enabled()\nqt_shell.api.set_viewport_enabled(False)\n"
+          "print(qt_shell.api.viewport_enabled())\nqt_shell.api.set_viewport_enabled(was)")
+
 C("api.viewport", "views", "viewport()", "QWidget or None",
   "The active 3D view widget. Prefer the view functions – its attributes are not stable API.",
   example='''

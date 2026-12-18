@@ -36,11 +36,11 @@ __all__ = [
     "view_matrix", "projection_matrix", "project", "viewport_size",
     "viewport_layout", "set_viewport_layout", "viewports", "status_history",
     "add_overlay", "remove_overlay", "on", "off", "EVENTS",
-    "owner", "current_owner", "cleanup", "owned", "outliner", "graph_editor", "dope_sheet", "set_driven_key", "drivers", "nla", "track_editor", "awesome_blender", "render_view",
+    "owner", "current_owner", "cleanup", "owned", "outliner", "graph_editor", "dope_sheet", "set_driven_key", "drivers", "nla", "track_editor", "awesome_blender", "viewport_enabled", "set_viewport_enabled", "render_view",
     "active_tool", "set_tool", "TOOLS", "timeline", "image_editor", "check_for_updates", "latest_release",
 ]
 
-API_VERSION = (1, 16)
+API_VERSION = (1, 17)
 
 # event name → Hub signal (None = emitted by Qt Shell itself)
 EVENTS = {
@@ -283,6 +283,23 @@ def track_editor(show=False):
     if show:
         return w.show_track_editor()
     return getattr(w, "track_editor_win", None)
+
+
+def viewport_enabled():
+    """False when the whole 3D Viewport is turned off (View → 3D Viewport On, 3D header ⏻)."""
+    from . import viewport as _vp
+    return _vp.enabled()
+
+
+def set_viewport_enabled(on=True):
+    """Turns the whole 3D Viewport on / off. Off: nothing is drawn into it (no GPU work, no background
+    caching, no embedded Blender viewport) – the rest of Qt Shell keeps running. Kept for the next start.
+
+        import qt_shell
+        qt_shell.api.set_viewport_enabled(False)
+        qt_shell.api.set_viewport_enabled(True)"""
+    from . import viewport as _vp
+    return _vp.set_enabled(on)
 
 
 def awesome_blender(show=False):

@@ -295,7 +295,27 @@ def _after_resume():
         bridge.log("Resume: " + traceback.format_exc(), "WARNING")
 
 
+_in_pump = False
+_reentries = 0           # times _pump was started again while running (diagnostics, since 0.146.0)
+
+
 def _pump():
+    """One pass of Qt Shell's main loop, run by Blender's timer. Never runs inside itself: switching between
+    Blender's window and Qt Shell makes Windows send activation messages, Blender's window procedure can
+    run its timers while our processEvents() dispatches them, and a second processEvents() inside the first
+    one hung the whole UI (qtshell_freeze.log: _pump inside _pump inside _pump …, 2026-12-18)."""
+    global _in_pump, _reentries
+    if _in_pump:
+        _reentries += 1
+        return 0.01
+    _in_pump = True
+    try:
+        return _pump_pass()
+    finally:
+        _in_pump = False
+
+
+def _pump_pass():
     global _pump_on, _last_pump_wall
     if _win is None:
         _pump_on = False

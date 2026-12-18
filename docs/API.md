@@ -1270,6 +1270,8 @@ qs.remove_menu_action(aid)                    # aid == "Tools/Say Hello"
 | [`frame_all`](#frame_all) | Fits all visible objects into the active view (Home). |
 | [`frame_selected`](#frame_selected) | Fits the selected objects into the active view (Numpad . |
 | [`redraw`](#redraw) | Redraws all 3D views (scene and overlays). |
+| [`viewport_enabled`](#viewport_enabled) | False when the whole 3D Viewport is turned off (View → 3D Viewport On, the 3D header's ⏻ button). |
+| [`set_viewport_enabled`](#set_viewport_enabled) | Turns the whole 3D Viewport on / off. |
 | [`viewport`](#viewport) | The active 3D view widget. |
 | [`viewport_size`](#viewport_size) | Size of the active view in Qt (logical) pixels. |
 | [`view_matrix`](#view_matrix) | The 4×4 view matrix of the active view. |
@@ -1367,6 +1369,41 @@ Redraws all 3D views (scene and overlays). Call it after changing what an overla
 import qt_shell.api as qs
 
 qs.redraw()
+```
+
+#### viewport_enabled
+
+**Synopsis:** `qt_shell.api.viewport_enabled()`  
+**Returns:** bool
+
+False when the whole 3D Viewport is turned off (View → 3D Viewport On, the 3D header's ⏻ button).
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+print(qt_shell.api.viewport_enabled())
+```
+
+#### set_viewport_enabled
+
+**Synopsis:** `qt_shell.api.set_viewport_enabled(on=True)`  
+**Returns:** bool
+
+Turns the whole 3D Viewport on / off. Off: nothing is drawn into it – no GPU work, no background caching, no embedded Blender viewport; the rest of Qt Shell keeps running. Kept for the next start.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `on` | bool | True = on, False = off. |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+was = qt_shell.api.viewport_enabled()
+qt_shell.api.set_viewport_enabled(False)
+print(qt_shell.api.viewport_enabled())
+qt_shell.api.set_viewport_enabled(was)
 ```
 
 #### viewport

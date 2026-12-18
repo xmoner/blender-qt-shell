@@ -1339,6 +1339,9 @@ class Timeline(QtWidgets.QWidget):
         try:
             if not (playcache.auto_enabled() and playcache.enabled()) or playcache.full():
                 return
+            from . import viewport
+            if not viewport.enabled():         # the 3D Viewport is turned off: no background caching
+                return
             if self.is_playing() or bridge.is_rendering() or not self.isVisible():
                 return
             if time.perf_counter() < getattr(self, "_ac_next", 0.0):
