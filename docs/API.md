@@ -993,7 +993,7 @@ image_editor.ensure_compositor()      # compositor nodes (Render Layers → Grou
 
 Every command of the API on its own, like Maya's command documentation: synopsis, return value, description, parameters and an example you can paste into the **Console** or the **Text editor**. The same text appears in the Text editor's **Quick Help** (F1 on a name). The examples use `C:/out/…` and `C:/clips/…` for files – change the paths to yours. Every example marked ✔ is run by an automatic test in Blender 5.2.
 
-[Window and status bar](#15-window-and-status-bar) · [Docks (panels)](#15-docks-panels) · [Menu items and shortcuts](#15-menu-items-and-shortcuts) · [3D views](#15-3d-views) · [Viewport layout](#15-viewport-layout) · [Overlays](#15-overlays) · [Events](#15-events) · [Ownership and cleanup](#15-ownership-and-cleanup) · [Toolbar tools and operators](#15-toolbar-tools-and-operators) · [Scripts (qt_shell.scripts)](#15-scripts-qt_shellscripts) · [Shelf files (qt_shell.shelf)](#15-shelf-files-qt_shellshelf) · [Timeline](#15-timeline) · [Outliner](#15-outliner) · [Graph editor](#15-graph-editor) · [Dope Sheet](#15-dope-sheet) · [Set Driven Key](#15-set-driven-key) · [Drivers](#15-drivers) · [Nonlinear Animation](#15-nonlinear-animation) · [Track Editor (motion tracking)](#15-track-editor-motion-tracking) · [UV editor](#15-uv-editor) · [Render View](#15-render-view) · [Animation Player](#15-animation-player) · [Image editor](#15-image-editor) · [Video Sequencer](#15-video-sequencer) · [Spreadsheet](#15-spreadsheet) · [Blue Pencil, burn-in and annotations](#15-blue-pencil-burn-in-and-annotations) · [Updates](#15-updates)
+[Window and status bar](#15-window-and-status-bar) · [Docks (panels)](#15-docks-panels) · [Menu items and shortcuts](#15-menu-items-and-shortcuts) · [3D views](#15-3d-views) · [Viewport layout](#15-viewport-layout) · [Overlays](#15-overlays) · [Events](#15-events) · [Ownership and cleanup](#15-ownership-and-cleanup) · [Toolbar tools and operators](#15-toolbar-tools-and-operators) · [Scripts (qt_shell.scripts)](#15-scripts-qt_shellscripts) · [Shelf files (qt_shell.shelf)](#15-shelf-files-qt_shellshelf) · [Timeline](#15-timeline) · [Outliner](#15-outliner) · [Graph editor](#15-graph-editor) · [Dope Sheet](#15-dope-sheet) · [Set Driven Key](#15-set-driven-key) · [Drivers](#15-drivers) · [Nonlinear Animation](#15-nonlinear-animation) · [Track Editor (motion tracking)](#15-track-editor-motion-tracking) · [UV editor](#15-uv-editor) · [Render View](#15-render-view) · [Animation Player](#15-animation-player) · [Image editor](#15-image-editor) · [Video Sequencer](#15-video-sequencer) · [Spreadsheet](#15-spreadsheet) · [Blue Pencil, burn-in and annotations](#15-blue-pencil-burn-in-and-annotations) · [Updates](#15-updates) · [Awesome Blender (Help menu)](#15-awesome-blender-help-menu)
 
 ### 15 Window and status bar
 
@@ -9962,6 +9962,350 @@ import qt_shell.api as qs
 
 rel = qs.latest_release()
 print(rel["tag"], rel["date"])
+```
+
+### 15 Awesome Blender (Help menu)
+
+The methods below belong to the object you get with `aw = qt_shell.api.awesome_blender(show=True)`.
+
+| Command | Description |
+|---|---|
+| [`awesome_blender`](#awesome_blender) | Help → Awesome Blender: the community list github.com/agmmnn/awesome-blender (add-ons, AI / MCP tools, free models / textures / HDRIs, standalone programs, tutorials, communities) with search, filters and buttons that open the web page or the download page in the browser. |
+| [`AwesomeWindow.search`](#awesomewindowsearch) | Types `text` into the search field (every word must match the name, description, tags or category) and returns the ids of the entries shown. |
+| [`AwesomeWindow.entries`](#awesomewindowentries) | Every entry of the list (dicts: id, title, url, desc, tags, section, category, subgroup, repo, ext, install, bmin / bmax, stars, paid, licenses, links …), or only the ones shown now. |
+| [`AwesomeWindow.entry`](#awesomewindowentry) | One entry – the selected one when id is None. |
+| [`AwesomeWindow.categories`](#awesomewindowcategories) | (id, title) of the sections and their categories; '' = All. |
+| [`AwesomeWindow.set_category`](#awesomewindowset_category) | Shows one section or category ('' = all). |
+| [`AwesomeWindow.set_filters`](#awesomewindowset_filters) | The filters above the list (None = unchanged) and the order of the results. |
+| [`AwesomeWindow.select`](#awesomewindowselect) | Selects an entry (clears the search / category / filters when they would hide it). |
+| [`AwesomeWindow.selected`](#awesomewindowselected) | Id of the selected entry. |
+| [`AwesomeWindow.website_url`](#awesomewindowwebsite_url) | The entry's web page (a collection without one: its first link). |
+| [`AwesomeWindow.download_url`](#awesomewindowdownload_url) | Where to download it: the Blender Extensions page, the latest GitHub release, the repository ZIP or the shop page; None for web-only entries (tutorials, communities). |
+| [`AwesomeWindow.open_website`](#awesomewindowopen_website) | Opens the web page in the default browser; returns the address. |
+| [`AwesomeWindow.download`](#awesomewindowdownload) | Opens the download page in the default browser (the browser downloads – Qt Shell installs nothing). |
+| [`AwesomeWindow.open_repository`](#awesomewindowopen_repository) | Opens the GitHub repository (None when the entry has none). |
+| [`AwesomeWindow.copy_link`](#awesomewindowcopy_link) | Copies the web page's address to the clipboard. |
+| [`AwesomeWindow.source_info`](#awesomewindowsource_info) | entries, fetched (date of the list), file, source of the list shown. |
+| [`AwesomeWindow.update`](#awesomewindowupdate) | Downloads the current list from GitHub (about 1.6 MB) and keeps it in the Qt Shell config folder. |
+
+#### awesome_blender
+
+**Synopsis:** `qt_shell.api.awesome_blender(show=False)`  
+**Returns:** AwesomeWindow or None
+
+Help → Awesome Blender: the community list github.com/agmmnn/awesome-blender (add-ons, AI / MCP tools, free models / textures / HDRIs, standalone programs, tutorials, communities) with search, filters and buttons that open the web page or the download page in the browser. show=True opens the window.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `show` | bool | Open (raise) the window. |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+print(aw.source_info())
+```
+
+#### AwesomeWindow.search
+
+**Synopsis:** `AwesomeWindow.search(text='')`  
+**Returns:** list of str
+
+Types `text` into the search field (every word must match the name, description, tags or category) and returns the ids of the entries shown.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `text` | str | Words to look for; '' shows everything. |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+print(aw.search('retopology'))
+```
+
+#### AwesomeWindow.entries
+
+**Synopsis:** `AwesomeWindow.entries(shown=False)`  
+**Returns:** list of dict
+
+Every entry of the list (dicts: id, title, url, desc, tags, section, category, subgroup, repo, ext, install, bmin / bmax, stars, paid, licenses, links …), or only the ones shown now.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `shown` | bool | Only the entries the window shows (search, category, filters). |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+addons = [e for e in aw.entries() if e['section'] == 'add-ons']
+print(len(addons))
+```
+
+#### AwesomeWindow.entry
+
+**Synopsis:** `AwesomeWindow.entry(id=None)`  
+**Returns:** dict or None
+
+One entry – the selected one when id is None. An unknown id raises LookupError with similar ids.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `id` | str | Entry id (see search / entries). |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+print(aw.entry(aw.search('looptools')[0]))
+```
+
+#### AwesomeWindow.categories
+
+**Synopsis:** `AwesomeWindow.categories()`  
+**Returns:** list of (str, str)
+
+(id, title) of the sections and their categories; '' = All.
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+print(aw.categories())
+```
+
+#### AwesomeWindow.set_category
+
+**Synopsis:** `AwesomeWindow.set_category(id='')`  
+**Returns:** None
+
+Shows one section or category ('' = all). Unknown ids raise LookupError with the existing ones.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `id` | str | Section ('add-ons') or category ('add-ons/modeling') id. |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+aw.set_category('add-ons/modeling')
+print(len(aw.entries(shown=True)))
+aw.set_category('')
+```
+
+#### AwesomeWindow.set_filters
+
+**Synopsis:** `AwesomeWindow.set_filters(free=None, open_source=None, fits_blender=None, sort=None)`  
+**Returns:** None
+
+The filters above the list (None = unchanged) and the order of the results.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `free` | bool | Hide paid products. |
+| `open_source` | bool | Only entries with a repository or a GPL / MIT / CC0 licence. |
+| `fits_blender` | bool | Hide add-ons that need a newer / older Blender. |
+| `sort` | str | 'list', 'stars', 'new' or 'name'. |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+aw.set_filters(free=True, sort='stars')
+print(aw.entries(shown=True)[0]['title'])
+aw.set_filters(free=False, sort='list')
+```
+
+#### AwesomeWindow.select
+
+**Synopsis:** `AwesomeWindow.select(id)`  
+**Returns:** str
+
+Selects an entry (clears the search / category / filters when they would hide it). Returns its id.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `id` | str | Entry id. |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+aw.select(aw.search('looptools')[0])
+print(aw.selected())
+```
+
+#### AwesomeWindow.selected
+
+**Synopsis:** `AwesomeWindow.selected()`  
+**Returns:** str or None
+
+Id of the selected entry.
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+print(aw.selected())
+```
+
+#### AwesomeWindow.website_url
+
+**Synopsis:** `AwesomeWindow.website_url(id=None)`  
+**Returns:** str
+
+The entry's web page (a collection without one: its first link).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `id` | str | Entry id (default: the selected one). |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+print(aw.website_url(aw.search('looptools')[0]))
+```
+
+#### AwesomeWindow.download_url
+
+**Synopsis:** `AwesomeWindow.download_url(id=None)`  
+**Returns:** str or None
+
+Where to download it: the Blender Extensions page, the latest GitHub release, the repository ZIP or the shop page; None for web-only entries (tutorials, communities).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `id` | str | Entry id (default: the selected one). |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+print(aw.download_url(aw.search('looptools')[0]))
+```
+
+#### AwesomeWindow.open_website
+
+**Synopsis:** `AwesomeWindow.open_website(id=None)`  
+**Returns:** str
+
+Opens the web page in the default browser; returns the address.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `id` | str | Entry id (default: the selected one). |
+
+**Example** (not run by the test – opens the browser)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+aw.open_website(aw.search('looptools')[0])
+```
+
+#### AwesomeWindow.download
+
+**Synopsis:** `AwesomeWindow.download(id=None)`  
+**Returns:** str or None
+
+Opens the download page in the default browser (the browser downloads – Qt Shell installs nothing).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `id` | str | Entry id (default: the selected one). |
+
+**Example** (not run by the test – opens the browser)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+aw.download(aw.search('looptools')[0])
+```
+
+#### AwesomeWindow.open_repository
+
+**Synopsis:** `AwesomeWindow.open_repository(id=None)`  
+**Returns:** str or None
+
+Opens the GitHub repository (None when the entry has none).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `id` | str | Entry id (default: the selected one). |
+
+**Example** (not run by the test – opens the browser)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+aw.open_repository(aw.search('looptools')[0])
+```
+
+#### AwesomeWindow.copy_link
+
+**Synopsis:** `AwesomeWindow.copy_link(id=None)`  
+**Returns:** str
+
+Copies the web page's address to the clipboard.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `id` | str | Entry id (default: the selected one). |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+print(aw.copy_link(aw.search('looptools')[0]))
+```
+
+#### AwesomeWindow.source_info
+
+**Synopsis:** `AwesomeWindow.source_info()`  
+**Returns:** dict
+
+entries, fetched (date of the list), file, source of the list shown.
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+print(aw.source_info())
+```
+
+#### AwesomeWindow.update
+
+**Synopsis:** `AwesomeWindow.update(wait=False)`  
+**Returns:** int or None
+
+Downloads the current list from GitHub (about 1.6 MB) and keeps it in the Qt Shell config folder. In a thread; wait=True blocks and returns the number of entries.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `wait` | bool | Block until it is downloaded. |
+
+**Example** (not run by the test – downloads from GitHub)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+print(aw.update(wait=True))
 ```
 
 <!-- END COMMAND REFERENCE -->

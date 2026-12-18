@@ -1384,6 +1384,7 @@ class MainWindow(QtWidgets.QMainWindow):
         sc("window.drivers", lambda: self.show_drivers())
         sc("window.nla", lambda: self.show_nla())
         sc("window.track_editor", lambda: self.show_track_editor())
+        sc("window.awesome_blender", lambda: self.show_awesome_blender())
         sc("window.render", lambda: self.render_image(False))
         sc("window.render_anim", lambda: self.render_image(True))
         # Esc cancels a running render; enabled only while rendering, so Esc keeps its other uses
@@ -2240,6 +2241,17 @@ class MainWindow(QtWidgets.QMainWindow):
         except Exception as ex:
             bridge.log(f"Help search: {ex}", "ERROR")
         menu.addSeparator()
+        try:
+            from . import blicons as _bi
+            aw_icon = _bi.icon("BLENDER") if _bi.has("BLENDER") else QtGui.QIcon()
+        except Exception:
+            aw_icon = QtGui.QIcon()
+        a = menu.addAction(aw_icon, "Awesome Blender…")
+        a.setToolTip("Add-ons, free resources, tools and tutorials from github.com/agmmnn/awesome-blender – "
+                     "search, open the web page or the download page")
+        a.setShortcut(QtGui.QKeySequence(_km_text("window.awesome_blender")))
+        pytips.tag(a, "import qt_shell\naw = qt_shell.api.awesome_blender(show=True)")
+        a.triggered.connect(lambda: QtCore.QTimer.singleShot(0, self.show_awesome_blender))
         act = menu.addAction("Check for Qt Shell Updates…")
         act.setToolTip(f"Qt Shell {_QT_SHELL_VERSION} – look for a newer release on GitHub (release notes, "
                        "Install, Open Release Page)")
@@ -2316,6 +2328,11 @@ class MainWindow(QtWidgets.QMainWindow):
         """Window → Track Editor…: motion tracking (Blender's Movie Clip Editor, simpler)."""
         from . import track_editor
         return track_editor.show(self)
+
+    def show_awesome_blender(self):
+        """Help → Awesome Blender…: the community list of add-ons / resources / tutorials, searchable."""
+        from . import awesome
+        return awesome.show(self)
 
     def show_set_driven_key(self):
         """Key → Set Driven Key… (Maya): the Set Driven Key window on Blender's drivers."""
@@ -2813,6 +2830,14 @@ QT_SHELL_LINKS = (
      "Open a new issue on GitHub – please add the version from the status bar and <temp>/qtshell.log"),
     ("Qt Shell on GitHub", QT_SHELL_REPO, "The Qt Shell source code repository"),
 )
+
+
+def _km_text(aid):
+    from . import keymap
+    try:
+        return keymap.text(aid, sep=", ")
+    except Exception:
+        return ""
 
 
 def open_url(url):

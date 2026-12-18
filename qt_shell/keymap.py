@@ -45,6 +45,7 @@ _a("window.set_driven_key", W, "Set Driven Key… (Maya)")
 _a("window.drivers", W, "Drivers (overview of every driver / driven key)")
 _a("window.nla", W, "Nonlinear Animation (NLA – clips, tracks, animation layers)")
 _a("window.track_editor", W, "Track Editor (motion tracking of a movie clip)")
+_a("window.awesome_blender", W, "Awesome Blender (add-ons, resources, tutorials – Help menu)")
 _a("window.render", W, "Render Image", "F12")
 _a("window.render_anim", W, "Render Animation", "Ctrl+F12")
 _a("window.render_cancel", W, "Cancel Render (while rendering)", "Esc")
@@ -322,6 +323,13 @@ _a("trk.frame_selected", TR, "Frame the Selected Points", "F")
 _a("trk.hide", TR, "Hide the Selected Points", "H")
 _a("trk.lock", TR, "Lock / Unlock the Selected Points", "Ctrl+L")
 _a("trk.play", TR, "Play / Stop the Clip", "Space")
+# Help → Awesome Blender
+AW = "Awesome Blender"
+_a("awe.search", AW, "Search", "Ctrl+F")
+_a("awe.open", AW, "Open the Website of the Selected Entry", "Return")
+_a("awe.download", AW, "Open the Download Page", "Ctrl+D")
+_a("awe.copy", AW, "Copy the Link", "Ctrl+C")
+_a("awe.close", AW, "Close the Window", "Esc")
 # drivers editor
 DR = "Drivers"
 _a("drv.frame", DR, "Frame the Driven-Key Curve", "F", "Home")

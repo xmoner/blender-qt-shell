@@ -36,11 +36,11 @@ __all__ = [
     "view_matrix", "projection_matrix", "project", "viewport_size",
     "viewport_layout", "set_viewport_layout", "viewports", "status_history",
     "add_overlay", "remove_overlay", "on", "off", "EVENTS",
-    "owner", "current_owner", "cleanup", "owned", "outliner", "graph_editor", "dope_sheet", "set_driven_key", "drivers", "nla", "track_editor", "render_view",
+    "owner", "current_owner", "cleanup", "owned", "outliner", "graph_editor", "dope_sheet", "set_driven_key", "drivers", "nla", "track_editor", "awesome_blender", "render_view",
     "active_tool", "set_tool", "TOOLS", "timeline", "image_editor", "check_for_updates", "latest_release",
 ]
 
-API_VERSION = (1, 15)
+API_VERSION = (1, 16)
 
 # event name → Hub signal (None = emitted by Qt Shell itself)
 EVENTS = {
@@ -283,6 +283,30 @@ def track_editor(show=False):
     if show:
         return w.show_track_editor()
     return getattr(w, "track_editor_win", None)
+
+
+def awesome_blender(show=False):
+    """Help → Awesome Blender (github.com/agmmnn/awesome-blender: add-ons, resources, tools, tutorials);
+    show=True opens the window.
+
+        import qt_shell
+        aw = qt_shell.api.awesome_blender(show=True)
+        print(aw.search("retopology"))            # ids of the entries found
+        aw.select(aw.search("looptools")[0])
+        print(aw.download_url())                  # Blender Extensions / GitHub release / ZIP / shop page
+        aw.open_website()"""
+    w = main_window()
+    if w is None:
+        return None
+    if show:
+        return w.show_awesome_blender()
+    win = getattr(w, "awesome_win", None)
+    try:
+        if win is not None:
+            win.isVisible()
+    except RuntimeError:
+        win = None
+    return win
 
 
 def drivers(show=False):

@@ -38,6 +38,7 @@ GROUPS = [
     ("spreadsheet", "Spreadsheet"),
     ("bluepencil", "Blue Pencil, burn-in and annotations"),
     ("updates", "Updates"),
+    ("awesome", "Awesome Blender (Help menu)"),
 ]
 
 COMMANDS = []
@@ -2552,6 +2553,91 @@ C("spreadsheet.Spreadsheet.refresh", "spreadsheet", "refresh(force=False)", "Non
   "Reads the data again (happens by itself after changes while the Spreadsheet is visible).",
   [("force", "bool", "Also when the panel is hidden.")],
   example=SS + "ss.refresh(force=True)")
+
+# =========================================================================================== Awesome Blender
+AW = """import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+"""
+
+C("api.awesome_blender", "awesome", "awesome_blender(show=False)", "AwesomeWindow or None",
+  "Help → Awesome Blender: the community list github.com/agmmnn/awesome-blender (add-ons, AI / MCP tools, free "
+  "models / textures / HDRIs, standalone programs, tutorials, communities) with search, filters and buttons that "
+  "open the web page or the download page in the browser. show=True opens the window.",
+  [("show", "bool", "Open (raise) the window.")],
+  example=AW + "print(aw.source_info())")
+
+C("awesome.AwesomeWindow.search", "awesome", "search(text='')", "list of str",
+  "Types `text` into the search field (every word must match the name, description, tags or category) and returns "
+  "the ids of the entries shown.", [("text", "str", "Words to look for; '' shows everything.")],
+  example=AW + "print(aw.search('retopology'))")
+
+C("awesome.AwesomeWindow.entries", "awesome", "entries(shown=False)", "list of dict",
+  "Every entry of the list (dicts: id, title, url, desc, tags, section, category, subgroup, repo, ext, install, "
+  "bmin / bmax, stars, paid, licenses, links …), or only the ones shown now.",
+  [("shown", "bool", "Only the entries the window shows (search, category, filters).")],
+  example=AW + "addons = [e for e in aw.entries() if e['section'] == 'add-ons']\nprint(len(addons))")
+
+C("awesome.AwesomeWindow.entry", "awesome", "entry(id=None)", "dict or None",
+  "One entry – the selected one when id is None. An unknown id raises LookupError with similar ids.",
+  [("id", "str", "Entry id (see search / entries).")],
+  example=AW + "print(aw.entry(aw.search('looptools')[0]))")
+
+C("awesome.AwesomeWindow.categories", "awesome", "categories()", "list of (str, str)",
+  "(id, title) of the sections and their categories; '' = All.", example=AW + "print(aw.categories())")
+
+C("awesome.AwesomeWindow.set_category", "awesome", "set_category(id='')", "None",
+  "Shows one section or category ('' = all). Unknown ids raise LookupError with the existing ones.",
+  [("id", "str", "Section ('add-ons') or category ('add-ons/modeling') id.")],
+  example=AW + "aw.set_category('add-ons/modeling')\nprint(len(aw.entries(shown=True)))\naw.set_category('')")
+
+C("awesome.AwesomeWindow.set_filters", "awesome", "set_filters(free=None, open_source=None, fits_blender=None, sort=None)",
+  "None", "The filters above the list (None = unchanged) and the order of the results.",
+  [("free", "bool", "Hide paid products."), ("open_source", "bool", "Only entries with a repository or a GPL / MIT / CC0 licence."),
+   ("fits_blender", "bool", "Hide add-ons that need a newer / older Blender."),
+   ("sort", "str", "'list', 'stars', 'new' or 'name'.")],
+  example=AW + "aw.set_filters(free=True, sort='stars')\nprint(aw.entries(shown=True)[0]['title'])\n"
+               "aw.set_filters(free=False, sort='list')")
+
+C("awesome.AwesomeWindow.select", "awesome", "select(id)", "str",
+  "Selects an entry (clears the search / category / filters when they would hide it). Returns its id.",
+  [("id", "str", "Entry id.")], example=AW + "aw.select(aw.search('looptools')[0])\nprint(aw.selected())")
+
+C("awesome.AwesomeWindow.selected", "awesome", "selected()", "str or None", "Id of the selected entry.",
+  example=AW + "print(aw.selected())")
+
+C("awesome.AwesomeWindow.website_url", "awesome", "website_url(id=None)", "str",
+  "The entry's web page (a collection without one: its first link).", [("id", "str", "Entry id (default: the selected one).")],
+  example=AW + "print(aw.website_url(aw.search('looptools')[0]))")
+
+C("awesome.AwesomeWindow.download_url", "awesome", "download_url(id=None)", "str or None",
+  "Where to download it: the Blender Extensions page, the latest GitHub release, the repository ZIP or the shop page; "
+  "None for web-only entries (tutorials, communities).", [("id", "str", "Entry id (default: the selected one).")],
+  example=AW + "print(aw.download_url(aw.search('looptools')[0]))")
+
+C("awesome.AwesomeWindow.open_website", "awesome", "open_website(id=None)", "str",
+  "Opens the web page in the default browser; returns the address.", [("id", "str", "Entry id (default: the selected one).")],
+  example=AW + "aw.open_website(aw.search('looptools')[0])", run=False, skip="opens the browser")
+
+C("awesome.AwesomeWindow.download", "awesome", "download(id=None)", "str or None",
+  "Opens the download page in the default browser (the browser downloads – Qt Shell installs nothing).",
+  [("id", "str", "Entry id (default: the selected one).")],
+  example=AW + "aw.download(aw.search('looptools')[0])", run=False, skip="opens the browser")
+
+C("awesome.AwesomeWindow.open_repository", "awesome", "open_repository(id=None)", "str or None",
+  "Opens the GitHub repository (None when the entry has none).", [("id", "str", "Entry id (default: the selected one).")],
+  example=AW + "aw.open_repository(aw.search('looptools')[0])", run=False, skip="opens the browser")
+
+C("awesome.AwesomeWindow.copy_link", "awesome", "copy_link(id=None)", "str",
+  "Copies the web page's address to the clipboard.", [("id", "str", "Entry id (default: the selected one).")],
+  example=AW + "print(aw.copy_link(aw.search('looptools')[0]))")
+
+C("awesome.AwesomeWindow.source_info", "awesome", "source_info()", "dict",
+  "entries, fetched (date of the list), file, source of the list shown.", example=AW + "print(aw.source_info())")
+
+C("awesome.AwesomeWindow.update", "awesome", "update(wait=False)", "int or None",
+  "Downloads the current list from GitHub (about 1.6 MB) and keeps it in the Qt Shell config folder. In a thread; "
+  "wait=True blocks and returns the number of entries.", [("wait", "bool", "Block until it is downloaded.")],
+  example=AW + "print(aw.update(wait=True))", run=False, skip="downloads from GitHub")
 
 
 _BY_KEY = {c["key"]: c for c in COMMANDS}
