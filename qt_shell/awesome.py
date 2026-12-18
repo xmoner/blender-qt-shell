@@ -452,7 +452,7 @@ class AwesomeWindow(QtWidgets.QWidget):
         self.cat_tree.setMinimumWidth(theme.px(190))
         self.cat_tree.setToolTip("Sections and categories of the list")
         self.cat_tree.currentItemChanged.connect(lambda *_a: self._filter())
-        pytips.tag(self.cat_tree, PY + "print(aw.categories())\naw.set_category('add-ons/modeling')")
+        pytips.tag(self.cat_tree, PY + "print(aw.categories())")    # rows: qtshell_python_at (real ids)
 
         self.list = QtWidgets.QTreeWidget(split)
         self.list.setRootIsDecorated(False)
@@ -856,6 +856,30 @@ class AwesomeWindow(QtWidgets.QWidget):
         self.dl_btn.setToolTip((dl[2] + "\n" + dl[1]) if dl else "No download page – open the website")
         self.gh_btn.setEnabled(bool(e["repo"]))
         self._retag(e)
+
+    def qtshell_python_at(self, w, pos):
+        """Python tooltip of the category / entry under the mouse, with its real id (pytips hook)."""
+        if w is self.cat_tree.viewport():
+            it = self.cat_tree.itemAt(pos)
+            if it is None:
+                return None
+            cid = it.data(0, QtCore.Qt.UserRole) or ""
+            title = it.text(0)
+            code = (PY + f"aw.set_category({cid!r})\n"
+                    "print(len(aw.entries(shown=True)), 'entries')\n"
+                    "for e in aw.entries(shown=True)[:5]:\n    print(e['title'], e['url'])")
+            return f"{title}\nShows this {'section' if '/' not in cid and cid else 'category' if cid else 'list'}", code
+        if w is self.list.viewport():
+            it = self.list.itemAt(pos)
+            if it is None:
+                return None
+            eid = it.data(0, QtCore.Qt.UserRole)
+            e = self.by_id.get(eid)
+            if e is None:
+                return None
+            code = PY + f"aw.select({eid!r})\nprint(aw.entry())\nprint(aw.website_url())"
+            return (e["title"] + ("\n" + e["desc"] if e["desc"] else "")), code
+        return None
 
     def _retag(self, e):
         """Python tooltips with the real id of the shown entry."""
