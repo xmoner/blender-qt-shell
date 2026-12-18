@@ -2599,6 +2599,21 @@ C("awesome.AwesomeWindow.set_filters", "awesome", "set_filters(free=None, open_s
   example=AW + "aw.set_filters(free=True, sort='stars')\nprint(aw.entries(shown=True)[0]['title'])\n"
                "aw.set_filters(free=False, sort='list')")
 
+C("awesome.AwesomeWindow.column_order", "awesome", "column_order()", "list of str",
+  "The result columns from left to right ('name', 'category', 'stars', 'licence'); drag a column title to "
+  "change it.", example=AW + "print(aw.column_order())")
+
+C("awesome.AwesomeWindow.set_column_order", "awesome", "set_column_order(order, save=True)", "list of str",
+  "Moves the result columns into this order (left to right) – like dragging their titles; columns not listed "
+  "follow in their order. Kept for the next time (save=False: only now). Returns the new order.",
+  [("order", "list of str", "Column names: 'name', 'category', 'stars', 'licence'."),
+   ("save", "bool", "Keep the order in the Qt Shell settings.")],
+  example=AW + "old = aw.column_order()\nprint(aw.set_column_order(['name', 'stars']))\naw.set_column_order(old)")
+
+C("awesome.AwesomeWindow.reset_column_order", "awesome", "reset_column_order()", "list of str",
+  "Name, Category, ★, Licence again (also the header's right-click menu → Reset Column Order).",
+  example=AW + "old = aw.column_order()\nprint(aw.reset_column_order())\naw.set_column_order(old)")
+
 C("awesome.AwesomeWindow.sort_by", "awesome", "sort_by(column, descending=None)", "str",
   "Sorts the results by a column, like a click on its title (the same column again reverses the order; ★ starts "
   "with the most stars). Returns the sort key now used (see set_filters).",

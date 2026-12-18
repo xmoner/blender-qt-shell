@@ -9977,6 +9977,9 @@ The methods below belong to the object you get with `aw = qt_shell.api.awesome_b
 | [`AwesomeWindow.categories`](#awesomewindowcategories) | (id, title) of the sections and their categories; '' = All. |
 | [`AwesomeWindow.set_category`](#awesomewindowset_category) | Shows one section or category ('' = all). |
 | [`AwesomeWindow.set_filters`](#awesomewindowset_filters) | The filters above the list (None = unchanged) and the order of the results. |
+| [`AwesomeWindow.column_order`](#awesomewindowcolumn_order) | The result columns from left to right ('name', 'category', 'stars', 'licence'); drag a column title to change it. |
+| [`AwesomeWindow.set_column_order`](#awesomewindowset_column_order) | Moves the result columns into this order (left to right) – like dragging their titles; columns not listed follow in their order. |
+| [`AwesomeWindow.reset_column_order`](#awesomewindowreset_column_order) | Name, Category, ★, Licence again (also the header's right-click menu → Reset Column Order). |
 | [`AwesomeWindow.sort_by`](#awesomewindowsort_by) | Sorts the results by a column, like a click on its title (the same column again reverses the order; ★ starts with the most stars). |
 | [`AwesomeWindow.select`](#awesomewindowselect) | Selects an entry (clears the search / category / filters when they would hide it). |
 | [`AwesomeWindow.selected`](#awesomewindowselected) | Id of the selected entry. |
@@ -10126,6 +10129,60 @@ aw = qt_shell.api.awesome_blender(show=True)
 aw.set_filters(free=True, sort='stars')
 print(aw.entries(shown=True)[0]['title'])
 aw.set_filters(free=False, sort='list')
+```
+
+#### AwesomeWindow.column_order
+
+**Synopsis:** `AwesomeWindow.column_order()`  
+**Returns:** list of str
+
+The result columns from left to right ('name', 'category', 'stars', 'licence'); drag a column title to change it.
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+print(aw.column_order())
+```
+
+#### AwesomeWindow.set_column_order
+
+**Synopsis:** `AwesomeWindow.set_column_order(order, save=True)`  
+**Returns:** list of str
+
+Moves the result columns into this order (left to right) – like dragging their titles; columns not listed follow in their order. Kept for the next time (save=False: only now). Returns the new order.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `order` | list of str | Column names: 'name', 'category', 'stars', 'licence'. |
+| `save` | bool | Keep the order in the Qt Shell settings. |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+old = aw.column_order()
+print(aw.set_column_order(['name', 'stars']))
+aw.set_column_order(old)
+```
+
+#### AwesomeWindow.reset_column_order
+
+**Synopsis:** `AwesomeWindow.reset_column_order()`  
+**Returns:** list of str
+
+Name, Category, ★, Licence again (also the header's right-click menu → Reset Column Order).
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+old = aw.column_order()
+print(aw.reset_column_order())
+aw.set_column_order(old)
 ```
 
 #### AwesomeWindow.sort_by

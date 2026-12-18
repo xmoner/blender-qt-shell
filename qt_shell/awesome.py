@@ -53,6 +53,7 @@ SORTS = [("list", "List order"), ("stars", "Most GitHub stars"), ("stars_asc", "
          ("new", "Newest first"), ("name", "Name A–Z"), ("name_desc", "Name Z–A"),
          ("category", "Category A–Z"), ("category_desc", "Category Z–A"),
          ("licence", "Licence A–Z"), ("licence_desc", "Licence Z–A")]
+COL_KEY = "awesome/columns"         # QSettings: column order, e.g. "name,stars,category,licence"
 # result columns: (name, ascending sort key, descending sort key, the first click sorts descending)
 COLUMNS = [("name", "name", "name_desc", False), ("category", "category", "category_desc", False),
            ("stars", "stars_asc", "stars", True), ("licence", "licence", "licence_desc", False)]
@@ -457,9 +458,18 @@ class AwesomeWindow(QtWidgets.QWidget):
         hdr.setSectionsClickable(True)
         hdr.setSortIndicatorShown(True)
         hdr.sectionClicked.connect(lambda col: self.sort_by(COLUMNS[col][0]))
-        hdr.setToolTip("Click a column title to sort by it – click again to reverse the order")
+        hdr.setSectionsMovable(True)
+        hdr.setFirstSectionMovable(True)
+        hdr.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
+        hdr.customContextMenuRequested.connect(self._header_menu)
+        hdr.setToolTip("Click a column title to sort by it – click again to reverse the order.\n"
+                       "Drag a column title left / right to move the column (right-click: Reset Column Order)")
         pytips.tag(hdr, PY + "aw.sort_by('stars')   # 'name', 'category', 'stars', 'licence'\n"
-                             "aw.sort_by('name', descending=True)")
+                             "aw.sort_by('name', descending=True)\n"
+                             "print(aw.column_order())\n"
+                             "aw.set_column_order(['name', 'stars', 'category', 'licence'])")
+        self._restore_columns()
+        hdr.sectionMoved.connect(lambda *_a: self._save_columns())
         self.list.currentItemChanged.connect(lambda *_a: self._show_current())
         self.list.itemDoubleClicked.connect(lambda *_a: self._ui(self.open_website))
         self.list.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
@@ -640,6 +650,59 @@ class AwesomeWindow(QtWidgets.QWidget):
         self.list.setCurrentItem(keep or (items[0] if items else None))
         self._show_current()
         self._info(f"{len(res)} shown")
+
+    # ---------------- column order (drag a column title; kept in QSettings)
+    def _restore_columns(self):
+        try:
+            v = QtCore.QSettings("QtShell", "QtShell").value(COL_KEY, "")
+            order = [n for n in str(v or "").split(",") if n]
+            if order:
+                self.set_column_order(order, save=False)
+        except Exception:
+            pass
+
+    def _save_columns(self):
+        QtCore.QSettings("QtShell", "QtShell").setValue(COL_KEY, ",".join(self.column_order()))
+
+    def _header_menu(self, pos):
+        hdr = self.list.header()
+        m = QtWidgets.QMenu(hdr)
+        col = hdr.logicalIndexAt(pos)
+        if col >= 0:
+            name = COLUMNS[col][0]
+            m.addAction(f"Sort by {self.list.headerItem().text(col)} (A–Z / ★ most)",
+                        lambda: self.sort_by(name, descending=COLUMNS[col][3]))
+            m.addAction(f"Sort by {self.list.headerItem().text(col)} (Z–A / ★ fewest)",
+                        lambda: self.sort_by(name, descending=not COLUMNS[col][3]))
+            m.addSeparator()
+        m.addAction("Reset Column Order", self.reset_column_order)
+        m.exec(hdr.mapToGlobal(pos))
+
+    def column_order(self):
+        """The result columns from left to right: names of 'name', 'category', 'stars', 'licence'."""
+        hdr = self.list.header()
+        return [COLUMNS[hdr.logicalIndex(v)][0] for v in range(hdr.count())]
+
+    def set_column_order(self, order, save=True):
+        """Puts the result columns in this order (left to right); columns not listed keep their order after them.
+        The order is kept for the next time."""
+        names = [c[0] for c in COLUMNS]
+        bad = [n for n in order if n not in names]
+        if bad:
+            raise ValueError(f"unknown column {bad[0]!r} – the columns are {names}")
+        want = list(dict.fromkeys(order)) + [n for n in self.column_order() if n not in order]
+        hdr = self.list.header()
+        hdr.blockSignals(True)
+        for v, n in enumerate(want):
+            hdr.moveSection(hdr.visualIndex(names.index(n)), v)
+        hdr.blockSignals(False)
+        if save:
+            self._save_columns()
+        return self.column_order()
+
+    def reset_column_order(self):
+        """Name, Category, ★, Licence again."""
+        return self.set_column_order([c[0] for c in COLUMNS])
 
     def _sort_indicator(self, key):
         hdr = self.list.header()
