@@ -2594,9 +2594,18 @@ C("awesome.AwesomeWindow.set_filters", "awesome", "set_filters(free=None, open_s
   "None", "The filters above the list (None = unchanged) and the order of the results.",
   [("free", "bool", "Hide paid products."), ("open_source", "bool", "Only entries with a repository or a GPL / MIT / CC0 licence."),
    ("fits_blender", "bool", "Hide add-ons that need a newer / older Blender."),
-   ("sort", "str", "'list', 'stars', 'new' or 'name'.")],
+   ("sort", "str", "'list', 'stars', 'stars_asc', 'new', 'name', 'name_desc', 'category', 'category_desc', "
+                   "'licence' or 'licence_desc'.")],
   example=AW + "aw.set_filters(free=True, sort='stars')\nprint(aw.entries(shown=True)[0]['title'])\n"
                "aw.set_filters(free=False, sort='list')")
+
+C("awesome.AwesomeWindow.sort_by", "awesome", "sort_by(column, descending=None)", "str",
+  "Sorts the results by a column, like a click on its title (the same column again reverses the order; ★ starts "
+  "with the most stars). Returns the sort key now used (see set_filters).",
+  [("column", "str", "'name', 'category', 'stars' or 'licence'."),
+   ("descending", "bool", "Z–A / most stars first; None = like a click.")],
+  example=AW + "aw.sort_by('licence')\nprint(aw.sort_by('licence'))   # licence_desc\n"
+               "print([e['title'] for e in aw.entries(shown=True)[:3]])\naw.set_filters(sort='list')")
 
 C("awesome.AwesomeWindow.select", "awesome", "select(id)", "str",
   "Selects an entry (clears the search / category / filters when they would hide it). Returns its id.",

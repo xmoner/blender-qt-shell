@@ -9977,6 +9977,7 @@ The methods below belong to the object you get with `aw = qt_shell.api.awesome_b
 | [`AwesomeWindow.categories`](#awesomewindowcategories) | (id, title) of the sections and their categories; '' = All. |
 | [`AwesomeWindow.set_category`](#awesomewindowset_category) | Shows one section or category ('' = all). |
 | [`AwesomeWindow.set_filters`](#awesomewindowset_filters) | The filters above the list (None = unchanged) and the order of the results. |
+| [`AwesomeWindow.sort_by`](#awesomewindowsort_by) | Sorts the results by a column, like a click on its title (the same column again reverses the order; ★ starts with the most stars). |
 | [`AwesomeWindow.select`](#awesomewindowselect) | Selects an entry (clears the search / category / filters when they would hide it). |
 | [`AwesomeWindow.selected`](#awesomewindowselected) | Id of the selected entry. |
 | [`AwesomeWindow.website_url`](#awesomewindowwebsite_url) | The entry's web page (a collection without one: its first link). |
@@ -10113,7 +10114,7 @@ The filters above the list (None = unchanged) and the order of the results.
 | `free` | bool | Hide paid products. |
 | `open_source` | bool | Only entries with a repository or a GPL / MIT / CC0 licence. |
 | `fits_blender` | bool | Hide add-ons that need a newer / older Blender. |
-| `sort` | str | 'list', 'stars', 'new' or 'name'. |
+| `sort` | str | 'list', 'stars', 'stars_asc', 'new', 'name', 'name_desc', 'category', 'category_desc', 'licence' or 'licence_desc'. |
 
 **Example** (✔ tested)
 
@@ -10123,6 +10124,29 @@ aw = qt_shell.api.awesome_blender(show=True)
 aw.set_filters(free=True, sort='stars')
 print(aw.entries(shown=True)[0]['title'])
 aw.set_filters(free=False, sort='list')
+```
+
+#### AwesomeWindow.sort_by
+
+**Synopsis:** `AwesomeWindow.sort_by(column, descending=None)`  
+**Returns:** str
+
+Sorts the results by a column, like a click on its title (the same column again reverses the order; ★ starts with the most stars). Returns the sort key now used (see set_filters).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `column` | str | 'name', 'category', 'stars' or 'licence'. |
+| `descending` | bool | Z–A / most stars first; None = like a click. |
+
+**Example** (✔ tested)
+
+```python
+import qt_shell
+aw = qt_shell.api.awesome_blender(show=True)
+aw.sort_by('licence')
+print(aw.sort_by('licence'))   # licence_desc
+print([e['title'] for e in aw.entries(shown=True)[:3]])
+aw.set_filters(sort='list')
 ```
 
 #### AwesomeWindow.select

@@ -35,8 +35,33 @@ PY = "import qt_shell\naw = qt_shell.api.awesome_blender(show=True)\n"
 LICENSES = {"gpl": "GPL", "mit": "MIT", "zero": "CC0", "cc": "CC", "by": "CC BY", "nc": "CC NC"}
 OPEN_LICENSES = {"gpl", "mit", "zero"}
 KIND_SYMBOL = {"video": "▷", "playlist": "☰", "channel": "☷", "doc": "🧾", "course": "📦"}
-SORTS = [("list", "List order"), ("stars", "Most GitHub stars"), ("new", "Newest first"), ("name", "Name A–Z")]
+SORTS = [("list", "List order"), ("stars", "Most GitHub stars"), ("stars_asc", "Fewest GitHub stars"),
+         ("new", "Newest first"), ("name", "Name A–Z"), ("name_desc", "Name Z–A"),
+         ("category", "Category A–Z"), ("category_desc", "Category Z–A"),
+         ("licence", "Licence A–Z"), ("licence_desc", "Licence Z–A")]
+# result columns: (name, ascending sort key, descending sort key, the first click sorts descending)
+COLUMNS = [("name", "name", "name_desc", False), ("category", "category", "category_desc", False),
+           ("stars", "stars_asc", "stars", True), ("licence", "licence", "licence_desc", False)]
 
+
+def sort_entries(res, key, cat_title=lambda e: ""):
+    """Sorts entries in place by a SORTS key; empty categories / licences stay at the end either way."""
+    title = lambda e: e["title"].lower()
+    lic = lambda e: ", ".join(LICENSES.get(l, l) for l in e["licenses"]).lower()
+    desc = key.endswith("_desc")
+    base = key[:-5] if desc else key
+    if base == "stars":
+        res.sort(key=lambda e: (-e["stars"], title(e)))
+    elif key == "stars_asc":
+        res.sort(key=lambda e: (e["stars"], title(e)))
+    elif base == "new":
+        res.sort(key=lambda e: e.get("added") or "", reverse=True)
+    elif base in ("name", "category", "licence"):
+        get = {"name": title, "category": lambda e: cat_title(e).lower(), "licence": lic}[base]
+        full = sorted((e for e in res if get(e)), key=title)       # ties stay A–Z by name (stable sort)
+        full.sort(key=get, reverse=desc)
+        res[:] = full + sorted((e for e in res if not get(e)), key=title)
+    return res
 
 # ------------------------------------------------------------------ data
 def _en(v):
@@ -252,7 +277,8 @@ class AwesomeWindow(QtWidgets.QWidget):
             self.sort_combo.addItem(label, key)
         self.sort_combo.setToolTip("Order of the results")
         self.sort_combo.currentIndexChanged.connect(lambda _i: self._filter())
-        pytips.tag(self.sort_combo, PY + "aw.set_filters(sort='stars')   # 'list', 'stars', 'new', 'name'")
+        pytips.tag(self.sort_combo, PY + "aw.set_filters(sort='stars')   # 'list', 'stars', 'stars_asc', 'new', 'name', "
+                               "'name_desc', 'category', 'category_desc', 'licence', 'licence_desc'")
         top.addWidget(self.sort_combo)
         lay.addLayout(top)
 
@@ -275,6 +301,12 @@ class AwesomeWindow(QtWidgets.QWidget):
         hdr.setSectionResizeMode(0, QtWidgets.QHeaderView.Stretch)
         for i in (1, 2, 3):
             hdr.setSectionResizeMode(i, QtWidgets.QHeaderView.ResizeToContents)
+        hdr.setSectionsClickable(True)
+        hdr.setSortIndicatorShown(True)
+        hdr.sectionClicked.connect(lambda col: self.sort_by(COLUMNS[col][0]))
+        hdr.setToolTip("Click a column title to sort by it – click again to reverse the order")
+        pytips.tag(hdr, PY + "aw.sort_by('stars')   # 'name', 'category', 'stars', 'licence'\n"
+                             "aw.sort_by('name', descending=True)")
         self.list.currentItemChanged.connect(lambda *_a: self._show_current())
         self.list.itemDoubleClicked.connect(lambda *_a: self._ui(self.open_website))
         self.list.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
@@ -350,6 +382,7 @@ class AwesomeWindow(QtWidgets.QWidget):
         self.sec_titles = {s["id"]: f"{s['emoji']} {s['title']}".strip() for s in self.data.get("sections", [])}
         self.cat_titles = {c["id"]: f"{c['emoji']} {c['title']}".strip()
                            for s in self.data.get("sections", []) for c in s["categories"]}
+        self.cat_names = {c["id"]: c["title"] for s in self.data.get("sections", []) for c in s["categories"]}
         for e in ents:
             e["_hay"] = " ".join([e["title"], e["desc"], e["subgroup"], " ".join(e["tags"]),
                                   self.cat_titles.get(e["category"], ""), e.get("repo", "")]).lower()
@@ -405,12 +438,8 @@ class AwesomeWindow(QtWidgets.QWidget):
         cat = self.current_category()
         res = [e for e in self.data.get("entries", []) if self._matches(e, words, cat)]
         key = self.sort_combo.currentData()
-        if key == "stars":
-            res.sort(key=lambda e: -e["stars"])
-        elif key == "new":
-            res.sort(key=lambda e: e.get("added") or "", reverse=True)
-        elif key == "name":
-            res.sort(key=lambda e: e["title"].lower())
+        sort_entries(res, key, lambda e: self.cat_names.get(e["category"], ""))
+        self._sort_indicator(key)
         cur = self.selected()
         self._shown = [e["id"] for e in res]
         self.list.blockSignals(True)
@@ -439,6 +468,17 @@ class AwesomeWindow(QtWidgets.QWidget):
         self.list.setCurrentItem(keep or (items[0] if items else None))
         self._show_current()
         self._info(f"{len(res)} shown")
+
+    def _sort_indicator(self, key):
+        hdr = self.list.header()
+        hdr.blockSignals(True)
+        for col, (_n, asc, desc, _first) in enumerate(COLUMNS):
+            if key in (asc, desc):
+                hdr.setSortIndicator(col, QtCore.Qt.DescendingOrder if key == desc else QtCore.Qt.AscendingOrder)
+                break
+        else:
+            hdr.setSortIndicator(-1, QtCore.Qt.AscendingOrder)
+        hdr.blockSignals(False)
 
     def _show_current(self):
         e = self.entry()
@@ -649,8 +689,8 @@ class AwesomeWindow(QtWidgets.QWidget):
         self._filter()
 
     def set_filters(self, free=None, open_source=None, fits_blender=None, sort=None):
-        """Free only / Open source / Fits this Blender (bool, None = unchanged); sort 'list' | 'stars' | 'new' |
-        'name'."""
+        """Free only / Open source / Fits this Blender (bool, None = unchanged); sort = a SORTS key: 'list',
+        'stars', 'stars_asc', 'new', 'name', 'name_desc', 'category', 'category_desc', 'licence', 'licence_desc'."""
         for chk, v in ((self.free_chk, free), (self.open_chk, open_source), (self.fits_chk, fits_blender)):
             if v is not None:
                 chk.blockSignals(True)
@@ -664,6 +704,21 @@ class AwesomeWindow(QtWidgets.QWidget):
             self.sort_combo.setCurrentIndex(i)
             self.sort_combo.blockSignals(False)
         self._filter()
+
+    def sort_by(self, column, descending=None):
+        """Sorts the results by a column like a click on its title: 'name' | 'category' | 'stars' | 'licence'.
+        descending None = like a click (the same column again reverses the order; ★ starts with the most stars).
+        Returns the sort key now used (see set_filters)."""
+        names = [c[0] for c in COLUMNS]
+        if column not in names:
+            raise ValueError(f"column must be one of {names}")
+        _n, asc, desc, first_desc = COLUMNS[names.index(column)]
+        cur = self.sort_combo.currentData()
+        if descending is None:
+            descending = (cur == asc) if cur in (asc, desc) else first_desc
+        key = desc if descending else asc
+        self.set_filters(sort=key)
+        return key
 
     def search(self, text=""):
         """Types `text` into the search field; returns the ids shown."""
