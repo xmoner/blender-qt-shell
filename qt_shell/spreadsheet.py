@@ -212,7 +212,10 @@ def _evaluated_edit_mesh(ob, dg, gs):
     try:
         ev = ob.evaluated_get(dg)
         bridge.mute_empty_updates(0.5)
-        me = ev.to_mesh(preserve_all_data_layers=True, depsgraph=dg)
+        # no preserve_all_data_layers: with it Blender evaluates the modifiers again from the object's
+        # original mesh, which isn't updated from the edit BMesh in Edit Mode – the Spreadsheet showed the
+        # geometry from when Edit Mode was entered (0.146.1)
+        me = ev.to_mesh()
     except Exception:
         bridge.log(f"Spreadsheet: {traceback.format_exc()}", "WARNING")
         return None, (lambda gs=gs: None)
